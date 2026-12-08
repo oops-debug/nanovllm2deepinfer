@@ -1,7 +1,7 @@
 import torch
 
 
-def verify_draft(target, draft, proposed, uniforms, *, generator=None, lengths=None):
+def verify_draft(target, draft, proposed, uniforms, *, generator=None, lengths=None, noise=None):
     """Sample a committed prefix using speculative rejection sampling.
 
     target: [batch, depth + 1, vocab], draft: [batch, depth, vocab].
@@ -41,7 +41,8 @@ def verify_draft(target, draft, proposed, uniforms, *, generator=None, lengths=N
 
     # An exponential race accepts unnormalized positive weights directly,
     # and avoids waiting for device validation of multinomial weights.
-    noise = torch.empty_like(weights).exponential_(1.0, generator=generator)
+    if noise is None:
+        noise = torch.empty_like(weights).exponential_(1.0, generator=generator)
     next_token = (weights / noise.clamp_min(torch.finfo(noise.dtype).tiny)).argmax(dim=1)
     committed = torch.full((batch, positions), -1, dtype=proposed.dtype, device=target.device)
     if depth:
