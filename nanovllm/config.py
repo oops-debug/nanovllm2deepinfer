@@ -33,6 +33,8 @@ class Config:
             raise ValueError('overlapped scheduling requires the C++ scheduler and TP=1')
         if not 0 <= self.sampler_force_topk <= 4096 or not 0 < self.sampler_top_p <= 1:
             raise ValueError('invalid sampler top-K or top-p')
+        if self.sampler_top_p < 1 and not self.sampler_force_topk:
+            raise ValueError('nucleus sampling requires sampler_force_topk')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

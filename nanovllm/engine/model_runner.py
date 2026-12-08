@@ -279,6 +279,36 @@ class ModelRunner:
             self.write_shm("run", seqs, is_prefill)
         return self.run(seqs, is_prefill, pre_sampler_sync=pre_sampler_sync)
 
+    def sample_sequences(self, logits, temperatures, seqs, is_prefill):
+        from nanovllm.layers.fused_sample import sample_topk
+
+        groups = {}
+        for row, seq in enumerate(seqs):
+            position = seq.num_cached_tokens + seq.num_scheduled_tokens if is_prefill else seq.num_tokens
+            mask_eos = not seq.ignore_eos and position - seq.num_prompt_tokens < seq.first_n_token_no_eos
+            groups.setdefault((seq.temperature, mask_eos), []).append((row, seq.seed, position))
+        output = torch.empty(len(seqs), dtype=torch.long, device=logits.device)
+        for (temperature, mask_eos), metadata in groups.items():
+            rows, seeds, positions = zip(*metadata)
+            signed_seeds = [seed if seed < 2**63 else seed - 2**64 for seed in seeds]
+            index = torch.tensor(rows, device=logits.device)
+            full = len(rows) == len(seqs)
+            values = logits if full else logits.index_select(0, index)
+            if mask_eos:
+                values = values.clone() if full else values
+                values[:, self.config.eos] = -torch.inf
+            if self.config.sampler_force_topk or temperature == 0:
+                tokens, _ = sample_topk(values, torch.tensor(signed_seeds, device=logits.device),
+                                        torch.tensor(positions, device=logits.device),
+                                        top_k=1 if temperature == 0 else self.config.sampler_force_topk,
+                                        top_p=self.config.sampler_top_p, temperature=temperature)
+            else:
+                tokens = self.sampler(values, temperatures if full else temperatures.index_select(0, index))
+            if full:
+                return tokens
+            output.index_copy_(0, index, tokens)
+        return output
+
     def run(self, seqs: list[Sequence], is_prefill: bool, *, pre_sampler_sync=None) -> list[int]:
         t0 = perf_counter()
         if self.input_copy_pending:
@@ -299,7 +329,7 @@ class ModelRunner:
         t2 = perf_counter()
         token_ids = None
         if self.rank == 0:
-            sampled = self.sampler(logits, temperatures)
+            sampled = self.sample_sequences(logits, temperatures, seqs, is_prefill)
             ev_end.record()
             if pre_sampler_sync is not None:
                 pre_sampler_sync()

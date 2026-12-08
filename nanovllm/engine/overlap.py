@@ -53,7 +53,7 @@ class OverlapRunner:
 
     def sample(self, state, logits, temperatures):
         with torch.compiler.set_stance("eager_on_recompile"), forbid_cuda_sync():
-            state.sampled = self.runner.sampler(logits, temperatures)
+            state.sampled = self.runner.sample_sequences(logits, temperatures, state.seqs, False)
             state.result = self.output_buffers[self.slot][:len(state.seqs)]
             state.result.copy_(state.sampled, non_blocking=True)
             state.events = self.events[self.slot]
