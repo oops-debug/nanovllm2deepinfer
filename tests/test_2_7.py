@@ -53,3 +53,16 @@ def test_overlap_leaves_kv_unchanged_when_under_pressure():
     assert not cpp.reserve_overlap(batch)
     assert [seq.block_table for seq in batch] == old_tables
     cpp.complete_decode(batch, [4, 4])
+
+
+def test_launch_guard_rejects_implicit_sync():
+    import torch
+    from nanovllm.utils.sync_guard import forbid_cuda_sync
+
+    if not torch.cuda.is_available():
+        pytest.skip('requires a CUDA tensor')
+    x = torch.ones((), device='cuda')
+    previous = torch.cuda.get_sync_debug_mode()
+    with pytest.raises(RuntimeError, match='synchronizing CUDA operation'), forbid_cuda_sync():
+        x.item()
+    assert torch.cuda.get_sync_debug_mode() == previous
