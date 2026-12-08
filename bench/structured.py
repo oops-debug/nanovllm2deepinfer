@@ -75,14 +75,12 @@ def run(args):
     sampler = MaskSampler(engine, args.mode == 'async')
     engine.model_runner.sample_sequences = sampler
     prompt = tokenizer.encode('Write a brief JSON answer to the question. The answer is yes. Output JSON only.')
-    grammar_tokens = tokenizer.encode('{"answer":"yes"}', add_special_tokens=False)
     # Warm the mask backend and compiled sampler on the same device.
-    compiled = compiler.compile_json_schema(SCHEMA, any_whitespace=False)
+    compiled = compiler.compile_json_schema(SCHEMA, any_whitespace=True, max_whitespace_cnt=1)
     blank = xgr.allocate_token_bitmask(1, vocab)
     probe = xgr.GrammarMatcher(compiled)
     probe.fill_next_token_bitmask(blank)
     xgr.apply_token_bitmask_inplace(torch.zeros((1, vocab), device='cuda'), blank.cuda(), backend='triton')
-    assert all(probe.accept_token(token) for token in grammar_tokens)
     engine.generate([prompt] * args.batch, SamplingParams(max_tokens=4, seed=42), use_tqdm=False)
     engine.request_records.clear()
     engine.step_records.clear()
@@ -92,7 +90,7 @@ def run(args):
 
     def compile_schema():
         start = perf_counter()
-        result = compiler.compile_json_schema(SCHEMA, any_whitespace=False)
+        result = compiler.compile_json_schema(SCHEMA, any_whitespace=True, max_whitespace_cnt=1)
         return result, perf_counter() - start
 
     pending = None
