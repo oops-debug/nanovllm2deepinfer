@@ -1,0 +1,50 @@
+[
+  {
+    "prompt": "The capital of France is",
+    "greedy_match": 32,
+    "nll": 0.15889021754264832,
+    "output": " Paris. The capital of Italy is Rome. The capital of Germany is Berlin. The capital of Spain is Madrid. The capital of Portugal is Lisbon. The capital"
+  },
+  {
+    "prompt": "def fibonacci(n):",
+    "greedy_match": 32,
+    "nll": 0.07136392593383789,
+    "output": "\n    if n == 0:\n        return 0\n    elif n == 1:\n        return 1\n    else:\n        return fibonacci(n"
+  },
+  {
+    "prompt": "In 1969, Neil Armstrong",
+    "greedy_match": 32,
+    "nll": 0.3811478316783905,
+    "output": " became the first person to walk on the moon. The moon is about 384,400 km from Earth. How many kilometers would you travel"
+  },
+  {
+    "prompt": "The three primary colors are",
+    "greedy_match": 32,
+    "nll": 0.4289519488811493,
+    "output": " red, yellow, and blue. When you mix two primary colors, you get a secondary color. What are the three secondary colors? Also, what happens when"
+  },
+  {
+    "prompt": "Water boils at a temperature of",
+    "greedy_match": 32,
+    "nll": 0.47065696120262146,
+    "output": " 100°C. If the temperature of the water is 80°C, what is the temperature difference between the boiling point and the current temperature of"
+  },
+  {
+    "prompt": "To make a cup of tea, first",
+    "greedy_match": 32,
+    "nll": 0.3964424133300781,
+    "output": ", you need to boil water. Then, you add the tea bag and let it steep for 5 minutes. After that, you add the milk and sugar"
+  },
+  {
+    "prompt": "The largest planet in our solar system is",
+    "greedy_match": 32,
+    "nll": 0.2444378137588501,
+    "output": " Jupiter. It has a mass of 1.898 × 10^27 kg and a radius of 6.9911"
+  },
+  {
+    "prompt": "Once upon a time, in a small village,",
+    "greedy_match": 32,
+    "nll": 0.5426691770553589,
+    "output": " there was a wise old man who lived in a house with a garden. The garden was filled with many different kinds of flowers, and the most beautiful of them"
+  }
+]
