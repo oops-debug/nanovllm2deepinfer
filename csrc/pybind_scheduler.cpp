@@ -15,6 +15,7 @@ PYBIND11_MODULE(_scheduler_native, m) {
         .def_property_readonly("seq_id", [](const Sequence& seq) { return seq.id; })
         .def_readonly("num_tokens", &Sequence::num_tokens)
         .def_readonly("num_prompt_tokens", &Sequence::num_prompt_tokens)
+        .def_property_readonly("num_completion_tokens", &Sequence::completion_tokens)
         .def_readonly("num_cached_tokens", &Sequence::num_cached_tokens)
         .def_readonly("num_scheduled_tokens", &Sequence::num_scheduled_tokens)
         .def_readonly("num_preemptions", &Sequence::num_preemptions)
@@ -52,7 +53,30 @@ PYBIND11_MODULE(_scheduler_native, m) {
                 result.push_back(seq.tokens[start + i * stride]);
             }
             return result;
-        });
+        })
+        .def(py::pickle(
+            [](const Sequence& seq) {
+                py::object tokens = seq.is_prefill ? py::cast(seq.tokens) : py::cast(seq.last_token);
+                return py::make_tuple(seq.block_size, seq.num_tokens, seq.num_prompt_tokens,
+                                      seq.num_cached_tokens, seq.num_scheduled_tokens,
+                                      seq.total_inflight_tokens, seq.block_table, tokens);
+            },
+            [](const py::tuple& state) {
+                const bool is_prefill = py::isinstance<py::list>(state[7]);
+                auto tokens = is_prefill ? state[7].cast<std::vector<Token>>() : std::vector<Token>{state[7].cast<Token>()};
+                Sequence seq(-1, state[0].cast<int>(), std::move(tokens), {});
+                seq.num_tokens = state[1].cast<int>();
+                seq.num_prompt_tokens = state[2].cast<int>();
+                seq.num_cached_tokens = state[3].cast<int>();
+                seq.num_scheduled_tokens = state[4].cast<int>();
+                seq.total_inflight_tokens = state[5].cast<int>();
+                seq.block_table = state[6].cast<std::vector<int>>();
+                seq.is_prefill = is_prefill;
+                if (!is_prefill) {
+                    seq.tokens.clear();
+                }
+                return seq;
+            }));
 
     py::class_<BlockManager>(m, "BlockManager")
         .def_property_readonly("used_count", &BlockManager::used_count)
