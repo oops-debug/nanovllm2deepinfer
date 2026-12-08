@@ -142,7 +142,7 @@ public:
                     fork(seq);
                 }
             }
-            if (!seq.sampling.ignore_eos && tokens[i] == eos_) {
+            if (!seq.sampling.ignore_eos && tokens[i] == eos_ && seq.completion_tokens() > seq.sampling.first_n_token_no_eos) {
                 seq.status = SequenceStatus::stopped;
             } else if (seq.completion_tokens() == seq.sampling.max_tokens || seq.num_tokens >= max_model_len_) {
                 seq.status = SequenceStatus::length_capped;
@@ -230,6 +230,7 @@ private:
     void fork(const Sequence& parent) {
         auto sampling = parent.sampling;
         sampling.n = 1;
+        sampling.seed += ++fork_seed_offset_;
         std::vector<Token> prompt(parent.tokens.begin(), parent.tokens.begin() + parent.num_prompt_tokens);
         auto child = std::make_shared<Sequence>(next_id_++, block_size_, std::move(prompt), sampling);
         child->arrival_time = parent.arrival_time;
@@ -283,6 +284,7 @@ private:
     double watermark_;
     bool stop_preempted_;
     SeqId next_id_ = 0;
+    std::uint64_t fork_seed_offset_ = 0;
     int decode_step_ = 0;
 };
 

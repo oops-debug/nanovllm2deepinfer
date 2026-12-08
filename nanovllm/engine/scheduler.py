@@ -25,6 +25,7 @@ class Scheduler:
         self.prefill_attempt_interval = config.prefill_attempt_interval
         self.prefill_watermark = config.prefill_watermark
         self.stop_preempted_request = config.stop_preempted_request
+        self._fork_seed_offset = 0
         self.decode_step = 0  # decode steps since the last prefill step (scheduler.hpp:677)
 
     def is_finished(self):
@@ -145,12 +146,15 @@ class Scheduler:
 
     def fork(self, parent: Sequence) -> Sequence:
         """A child that shares parent's computed prompt KV, queued in prompted (scheduler.hpp:1061-1120)."""
+        self._fork_seed_offset += 1
         child = Sequence(
             parent.prompt_token_ids,
             SamplingParams(
                 temperature=parent.temperature,
                 max_tokens=parent.max_tokens,
-                ignore_eos=parent.ignore_eos
+                ignore_eos=parent.ignore_eos,
+                seed=(parent.seed + self._fork_seed_offset) % (2**64),
+                first_n_token_no_eos=parent.first_n_token_no_eos
             )
         )
         child.arrival_time = parent.arrival_time
@@ -201,7 +205,7 @@ class Scheduler:
             if is_prefill and seq.n > 1 and seq.num_completion_tokens == 1:
                 for _ in range(seq.n-1):
                     self.fork(seq)
-            if not seq.ignore_eos and token_id == self.eos:
+            if not seq.ignore_eos and token_id == self.eos and seq.num_completion_tokens > seq.first_n_token_no_eos:
                 seq.status = SequenceStatus.FINISHED_STOPPED
             elif seq.num_completion_tokens == seq.max_tokens or seq.num_tokens >= self.max_model_len:
                 seq.status = SequenceStatus.FINISHED_LENGTH_CAPPED

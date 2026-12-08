@@ -25,6 +25,8 @@ struct SamplingScalars {
     int max_tokens = 64;
     bool ignore_eos = false;
     int n = 1;
+    std::uint64_t seed = 0;
+    int first_n_token_no_eos = 0;
 };
 
 struct Sequence {

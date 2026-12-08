@@ -22,6 +22,8 @@ class Config:
 
     scheduler_backend: str = 'python'
     zero_overhead_scheduling: bool = False
+    sampler_force_topk: int = 0
+    sampler_top_p: float = 1.0
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
@@ -29,6 +31,8 @@ class Config:
             raise ValueError('scheduler_backend must be python or cpp')
         if self.zero_overhead_scheduling and (self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1):
             raise ValueError('overlapped scheduling requires the C++ scheduler and TP=1')
+        if not 0 <= self.sampler_force_topk <= 4096 or not 0 < self.sampler_top_p <= 1:
+            raise ValueError('invalid sampler top-K or top-p')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

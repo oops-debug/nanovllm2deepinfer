@@ -12,7 +12,9 @@ PYBIND11_MODULE(_scheduler_native, m) {
           py::arg("positions"), py::arg("slots"), py::arg("lengths"), py::arg("tables"),
           py::arg("temperatures"), py::arg("lookahead") = false);
     py::class_<SamplingScalars>(m, "SamplingScalars")
-        .def(py::init<double, int, bool, int>());
+        .def(py::init<double, int, bool, int, std::uint64_t, int>(), py::arg("temperature"),
+             py::arg("max_tokens"), py::arg("ignore_eos"), py::arg("n"),
+             py::arg("seed") = 0, py::arg("first_n_token_no_eos") = 0);
 
     py::class_<Sequence, Seq>(m, "Sequence")
         .def_property_readonly("seq_id", [](const Sequence& seq) { return seq.id; })
@@ -26,6 +28,9 @@ PYBIND11_MODULE(_scheduler_native, m) {
         .def_readonly("token_times", &Sequence::token_times)
         .def_readonly("last_token", &Sequence::last_token)
         .def_readonly("block_table", &Sequence::block_table)
+        .def_property_readonly("seed", [](const Sequence& seq) { return seq.sampling.seed; })
+        .def_property_readonly("ignore_eos", [](const Sequence& seq) { return seq.sampling.ignore_eos; })
+        .def_property_readonly("first_n_token_no_eos", [](const Sequence& seq) { return seq.sampling.first_n_token_no_eos; })
         .def_property_readonly("temperature", [](const Sequence& seq) { return seq.sampling.temperature; })
         .def_property_readonly("last_block_num_tokens", [](const Sequence& seq) {
             return seq.num_tokens - (seq.num_blocks() - 1) * seq.block_size;

@@ -9,5 +9,6 @@ def make_scheduler(config):
 
 
 def add_request(scheduler, prompt, params):
-    sampling = native.SamplingScalars(params.temperature, params.max_tokens, params.ignore_eos, params.n)
+    sampling = native.SamplingScalars(params.temperature, params.max_tokens, params.ignore_eos, params.n,
+                                      params.request_seed(), params.first_n_token_no_eos)
     scheduler.add(prompt, sampling)

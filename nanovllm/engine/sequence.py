@@ -45,6 +45,8 @@ class Sequence:
         self.max_tokens = sampling_params.max_tokens
         self.ignore_eos = sampling_params.ignore_eos
         self.n = sampling_params.n
+        self.seed = sampling_params.request_seed()
+        self.first_n_token_no_eos = sampling_params.first_n_token_no_eos
 
         self.arrival_time = perf_counter()
         self.token_times: list[float] = []
