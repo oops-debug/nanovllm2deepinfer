@@ -70,13 +70,21 @@ def compare(results: list[dict], golden: list[dict]) -> list[str]:
     return failures
 
 
-def nano_outputs(model_path: str, prompt_ids: list[list[int]], scheduler_backend="python", zero_overhead_scheduling=False) -> list[list[int]]:
+def nano_outputs(model_path: str, prompt_ids: list[list[int]], scheduler_backend="python", zero_overhead_scheduling=False, *, greedy=False) -> list[list[int]]:
     from nanovllm import LLM, SamplingParams
     # leave room for the HF judge on the same GPU
     llm = LLM(model_path, enforce_eager=False, max_model_len=4096, gpu_memory_utilization=0.5,
               scheduler_backend=scheduler_backend, zero_overhead_scheduling=zero_overhead_scheduling)
-    sp = SamplingParams(temperature=TEMPERATURE, ignore_eos=True, max_tokens=MAX_TOKENS)
-    return [o["token_ids"] for o in llm.generate(prompt_ids, sp, use_tqdm=False)]
+    sp = SamplingParams(temperature=0 if greedy else TEMPERATURE, ignore_eos=True, max_tokens=MAX_TOKENS)
+    import atexit
+    import torch
+
+    try:
+        return [o["token_ids"] for o in llm.generate(prompt_ids, sp, use_tqdm=False)]
+    finally:
+        atexit.unregister(llm.exit)
+        llm.exit()
+        torch.cuda.empty_cache()
 
 
 def main():
@@ -84,6 +92,7 @@ def main():
     p.add_argument("--model", default="~/huggingface/Qwen3-0.6B")
     p.add_argument("--scheduler-backend", choices=["python", "cpp"], default="python")
     p.add_argument("--zero-overhead-scheduling", action="store_true")
+    p.add_argument("--greedy", action="store_true")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", help="write results as the new golden file")
     g.add_argument("--golden", help="compare against this golden file, exit 1 on failure")
@@ -94,7 +103,7 @@ def main():
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tok = AutoTokenizer.from_pretrained(model_path)
     prompt_ids = [tok.encode(text) for text in PROMPTS]
-    nano = nano_outputs(model_path, prompt_ids, args.scheduler_backend, args.zero_overhead_scheduling)
+    nano = nano_outputs(model_path, prompt_ids, args.scheduler_backend, args.zero_overhead_scheduling, greedy=args.greedy)
 
     hf = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=torch.bfloat16).cuda().eval()
     results = []
