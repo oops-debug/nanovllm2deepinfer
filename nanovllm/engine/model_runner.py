@@ -220,25 +220,28 @@ class ModelRunner:
                     block_tables=block_tables)
         return self.input_ids.upload(count), self.input_positions.upload(count)
 
-    def prepare_native(self, seqs, is_prefill, *, lookahead=False):
+    def prepare_native(self, seqs, is_prefill, *, lookahead=False, buffers=None):
         from nanovllm import _scheduler_native
 
         count = len(seqs)
-        sample = self.temperatures.array if self.rank == 0 else None
+        if buffers is None:
+            buffers = (self.input_ids, self.input_positions, self.slots, self.lengths, self.tables, self.temperatures)
+        input_ids, positions, slot_ids, seq_lengths, block_tables, sample_temps = buffers
+        sample = sample_temps.array if self.rank == 0 else None
         tokens, slots, max_q, max_k, has_prefix = _scheduler_native.pack_inputs(
-            seqs, is_prefill, self.input_ids.array, self.input_positions.array, self.slots.array,
-            self.lengths.array, self.tables.array, sample, lookahead)
-        slot_mapping = self.slots.upload(slots)
+            seqs, is_prefill, input_ids.array, positions.array, slot_ids.array,
+            seq_lengths.array, block_tables.array, sample, lookahead)
+        slot_mapping = slot_ids.upload(slots)
         if is_prefill:
-            lengths = self.lengths.upload(2 * (count + 1))
+            lengths = seq_lengths.upload(2 * (count + 1))
             q, k = lengths[:count + 1], lengths[count + 1:]
-            tables = self.tables.upload(count) if has_prefix else None
+            tables = block_tables.upload(count) if has_prefix else None
             set_context(True, q, k, max_q, max_k, slot_mapping, None, tables)
         else:
-            set_context(False, slot_mapping=slot_mapping, context_lens=self.lengths.upload(count),
-                        block_tables=self.tables.upload(count))
-        temperatures = self.temperatures.upload(count) if sample is not None else None
-        return self.input_ids.upload(tokens), self.input_positions.upload(tokens), temperatures
+            set_context(False, slot_mapping=slot_mapping, context_lens=seq_lengths.upload(count),
+                        block_tables=block_tables.upload(count))
+        temperatures = sample_temps.upload(count) if sample is not None else None
+        return None if lookahead else input_ids.upload(tokens), positions.upload(tokens), temperatures
 
     def prepare_sample(self, seqs: list[Sequence]):
         for row, seq in enumerate(seqs):

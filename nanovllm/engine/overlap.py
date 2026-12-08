@@ -3,6 +3,7 @@ from time import perf_counter
 
 import torch
 
+from nanovllm.engine.input_buffers import InputBuffer
 from nanovllm.utils.context import reset_context
 from nanovllm.utils.sync_guard import forbid_cuda_sync
 
@@ -19,23 +20,26 @@ class DecodeState:
     sampled: torch.Tensor | None = None
     result: torch.Tensor | None = None
     events: tuple | None = None
-    launch_end: float = 0.0
 
 
 class OverlapRunner:
     def __init__(self, runner):
         self.runner = runner
         self.slot = 0
+        names = ('input_ids', 'input_positions', 'slots', 'lengths', 'tables', 'temperatures')
+        original = [getattr(runner, name) for name in names]
+        self.inputs = [tuple(InputBuffer(buffer.array.shape, buffer.device.dtype, buffer.device.device)
+                             for buffer in original) for _ in range(2)]
         self.output_buffers = [torch.empty(runner.config.max_num_seqs, dtype=torch.int64,
                                            device='cpu', pin_memory=True) for _ in range(2)]
         self.events = [tuple(torch.cuda.Event(enable_timing=True) for _ in range(3)) for _ in range(2)]
 
-    @torch.inference_mode()
     def forward(self, state, previous):
         runner = self.runner
         start = perf_counter()
-        with forbid_cuda_sync():
-            ids, positions, temperatures = runner.prepare_native(state.seqs, False, lookahead=previous is not None)
+        with torch.compiler.set_stance("eager_on_recompile"), forbid_cuda_sync():
+            ids, positions, temperatures = runner.prepare_native(
+                state.seqs, False, lookahead=previous is not None, buffers=self.inputs[self.slot])
             # reserve_overlap guarantees identical order, so the remap is the identity.
             if previous is not None:
                 ids = previous.sampled
@@ -47,15 +51,13 @@ class OverlapRunner:
         state.launch_seconds = perf_counter() - prepared
         return logits, temperatures
 
-    @torch.inference_mode()
     def sample(self, state, logits, temperatures):
-        with forbid_cuda_sync():
+        with torch.compiler.set_stance("eager_on_recompile"), forbid_cuda_sync():
             state.sampled = self.runner.sampler(logits, temperatures)
             state.result = self.output_buffers[self.slot][:len(state.seqs)]
             state.result.copy_(state.sampled, non_blocking=True)
             state.events = self.events[self.slot]
             state.events[2].record()
-        state.launch_end = perf_counter()
         self.slot ^= 1
         reset_context()
 
