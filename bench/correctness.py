@@ -70,10 +70,11 @@ def compare(results: list[dict], golden: list[dict]) -> list[str]:
     return failures
 
 
-def nano_outputs(model_path: str, prompt_ids: list[list[int]]) -> list[list[int]]:
+def nano_outputs(model_path: str, prompt_ids: list[list[int]], scheduler_backend="python") -> list[list[int]]:
     from nanovllm import LLM, SamplingParams
     # leave room for the HF judge on the same GPU
-    llm = LLM(model_path, enforce_eager=False, max_model_len=4096, gpu_memory_utilization=0.5)
+    llm = LLM(model_path, enforce_eager=False, max_model_len=4096, gpu_memory_utilization=0.5,
+              scheduler_backend=scheduler_backend)
     sp = SamplingParams(temperature=TEMPERATURE, ignore_eos=True, max_tokens=MAX_TOKENS)
     return [o["token_ids"] for o in llm.generate(prompt_ids, sp, use_tqdm=False)]
 
@@ -81,6 +82,7 @@ def nano_outputs(model_path: str, prompt_ids: list[list[int]]) -> list[list[int]
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="~/huggingface/Qwen3-0.6B")
+    p.add_argument("--scheduler-backend", choices=["python", "cpp"], default="python")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", help="write results as the new golden file")
     g.add_argument("--golden", help="compare against this golden file, exit 1 on failure")
@@ -91,7 +93,7 @@ def main():
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tok = AutoTokenizer.from_pretrained(model_path)
     prompt_ids = [tok.encode(text) for text in PROMPTS]
-    nano = nano_outputs(model_path, prompt_ids)
+    nano = nano_outputs(model_path, prompt_ids, args.scheduler_backend)
 
     hf = AutoModelForCausalLM.from_pretrained(model_path, torch_dtype=torch.bfloat16).cuda().eval()
     results = []
