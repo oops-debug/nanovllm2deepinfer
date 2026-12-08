@@ -282,6 +282,10 @@ class ModelRunner:
     def sample_sequences(self, logits, temperatures, seqs, is_prefill):
         from nanovllm.layers.fused_sample import sample_topk
 
+        def upload(values):
+            return torch.tensor(values, dtype=torch.int64, device='cpu', pin_memory=True).to(
+                logits.device, non_blocking=True)
+
         groups = {}
         for row, seq in enumerate(seqs):
             position = seq.num_cached_tokens + seq.num_scheduled_tokens if is_prefill else seq.num_tokens
@@ -291,15 +295,15 @@ class ModelRunner:
         for (temperature, mask_eos), metadata in groups.items():
             rows, seeds, positions = zip(*metadata)
             signed_seeds = [seed if seed < 2**63 else seed - 2**64 for seed in seeds]
-            index = torch.tensor(rows, device=logits.device)
             full = len(rows) == len(seqs)
+            index = None if full else upload(rows)
             values = logits if full else logits.index_select(0, index)
             if mask_eos:
                 values = values.clone() if full else values
                 values[:, self.config.eos] = -torch.inf
             if self.config.sampler_force_topk or temperature == 0:
-                tokens, _ = sample_topk(values, torch.tensor(signed_seeds, device=logits.device),
-                                        torch.tensor(positions, device=logits.device),
+                tokens, _ = sample_topk(values, upload(signed_seeds),
+                                        upload(positions),
                                         top_k=1 if temperature == 0 else self.config.sampler_force_topk,
                                         top_p=self.config.sampler_top_p, temperature=temperature)
             else:
