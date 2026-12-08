@@ -21,11 +21,14 @@ class Config:
     stop_preempted_request: bool = False  # a preempted request ends as FINISHED_PREEMPTED instead of being recomputed (scheduler.hpp:771)
 
     scheduler_backend: str = 'python'
+    zero_overhead_scheduling: bool = False
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
         if self.scheduler_backend not in ('python', 'cpp'):
             raise ValueError('scheduler_backend must be python or cpp')
+        if self.zero_overhead_scheduling and (self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1):
+            raise ValueError('overlapped scheduling requires the C++ scheduler and TP=1')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

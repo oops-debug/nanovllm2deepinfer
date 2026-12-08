@@ -37,6 +37,11 @@ class LLMEngine:
             self.ps.append(process)
             self.events.append(event)
         self.model_runner = ModelRunner(config, 0, self.events)
+        self.overlap = None
+        self.inflight = None
+        if config.zero_overhead_scheduling:
+            from nanovllm.engine.overlap import OverlapRunner
+            self.overlap = OverlapRunner(self.model_runner)
         self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
         config.eos = self.tokenizer.eos_token_id
         self.scheduler = Scheduler(config) if native_backend is None else native_backend.make_scheduler(config)
@@ -64,6 +69,7 @@ class LLMEngine:
                 self.steps_until_gc = self.gc_interval_step
 
     def exit(self):
+        self.flush_inflight()
         self.deferred.release()
         self.model_runner.call("exit")
         del self.model_runner
@@ -96,6 +102,12 @@ class LLMEngine:
                 gc.enable()
 
     def _step(self):
+        if getattr(self, 'overlap', None) is not None and self.inflight is not None:
+            previous = self.inflight
+            t0 = perf_counter()
+            if self.scheduler.reserve_overlap(previous.seqs):
+                return self._launch_overlap(previous.seqs, t0, perf_counter(), [], 0, [], previous)
+            self.flush_inflight()
         t0 = perf_counter()
         seqs, is_prefill = self.scheduler.schedule()
         t1 = perf_counter()
@@ -106,6 +118,8 @@ class LLMEngine:
         preempted, self.scheduler.preempted = self.scheduler.preempted, []
         recomputed_tokens, self.scheduler.recomputed_tokens = self.scheduler.recomputed_tokens, 0
         num_tokens = sum(seq.num_scheduled_tokens for seq in seqs) if is_prefill else -len(seqs)
+        if seqs and not is_prefill and getattr(self, 'overlap', None) is not None:
+            return self._launch_overlap(seqs, t0, t1, preempted, recomputed_tokens, finished, None)
         release_previous = partial(self._release_previous, finished)
         if seqs:
             if hasattr(self.model_runner, 'run_step'):
@@ -139,11 +153,17 @@ class LLMEngine:
                                  else len(self.scheduler.block_manager.used_block_ids)),
                 **self.model_runner.last_timing,
             )
-            self.step_records.append(record)
-            if self.trace is not None:
-                self.trace(record)
+            self._record_step(record)
         else:
             release_previous()
+        return self._outputs(finished), num_tokens
+
+    def _record_step(self, record):
+        self.step_records.append(record)
+        if self.trace is not None:
+            self.trace(record)
+
+    def _outputs(self, finished):
         outputs = []
         for seq in finished:
             self.request_records.append(RequestRecord(
@@ -162,10 +182,43 @@ class LLMEngine:
             outputs.append(output)
         # Keep ownership separate from the list handed to callers.
         self.deferred.collect(self.output_pool, tuple(outputs))
-        return outputs, num_tokens
+        return outputs
+
+    def _launch_overlap(self, seqs, started, scheduled, preempted, recomputed_tokens, finished, previous):
+        from nanovllm.engine.overlap import DecodeState
+
+        state = DecodeState(seqs, started, scheduled - started, preempted, recomputed_tokens)
+        logits, temperatures = self.overlap.forward(state, previous)
+        self.scheduler.begin_decode(seqs)
+        if previous is not None:
+            self.flush_inflight()
+        # Any finished entries here were absent from the new batch, and the
+        # preceding step has already completed its copy before we get here.
+        self._release_previous(finished)
+        self.overlap.sample(state, logits, temperatures)
+        self.inflight = state
+        return self._outputs(finished), -len(seqs)
+
+    def flush_inflight(self):
+        state = getattr(self, 'inflight', None)
+        if state is None:
+            return
+        token_ids, timing = self.overlap.finish(state)
+        was_live = [not seq.is_finished for seq in state.seqs]
+        start_post = perf_counter()
+        self.scheduler.complete_decode(state.seqs, token_ids)
+        end_post = perf_counter()
+        self.inflight = None
+        self._record_step(StepRecord(
+            is_prefill=False, num_seqs=len(state.seqs), num_tokens=len(state.seqs),
+            wall=end_post - state.scheduled_at, cpu_schedule=state.schedule_seconds,
+            cpu_postprocess=end_post - start_post, seq_ids=[seq.seq_id for seq in state.seqs],
+            finished=[seq.seq_id for seq, live in zip(state.seqs, was_live) if live and seq.is_finished],
+            preempted=state.preempted, recomputed_tokens=state.recomputed_tokens,
+            num_used_blocks=self.scheduler.block_manager.used_count, **timing))
 
     def is_finished(self):
-        return self.scheduler.is_finished()
+        return getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
 
     def generate(
         self,

@@ -220,14 +220,14 @@ class ModelRunner:
                     block_tables=block_tables)
         return self.input_ids.upload(count), self.input_positions.upload(count)
 
-    def prepare_native(self, seqs, is_prefill):
+    def prepare_native(self, seqs, is_prefill, *, lookahead=False):
         from nanovllm import _scheduler_native
 
         count = len(seqs)
         sample = self.temperatures.array if self.rank == 0 else None
         tokens, slots, max_q, max_k, has_prefix = _scheduler_native.pack_inputs(
             seqs, is_prefill, self.input_ids.array, self.input_positions.array, self.slots.array,
-            self.lengths.array, self.tables.array, sample)
+            self.lengths.array, self.tables.array, sample, lookahead)
         slot_mapping = self.slots.upload(slots)
         if is_prefill:
             lengths = self.lengths.upload(2 * (count + 1))
