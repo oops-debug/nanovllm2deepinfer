@@ -46,6 +46,7 @@ class MaskSampler:
             rows = rows.to('cuda', non_blocking=True)
         return rows, masks
 
+    @torch.inference_mode()
     def __call__(self, logits, temperatures, seqs, is_prefill):
         # The caller launches forward before preparing the mask. C++ matcher
         # advancement and the side-stream copy can run while forward is queued.
