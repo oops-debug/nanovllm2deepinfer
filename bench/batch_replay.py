@@ -1,5 +1,6 @@
 """Compare the same continuation under different CUDA batch shapes."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from time import perf_counter
@@ -77,6 +78,9 @@ def main():
     p.add_argument('--eager', action='store_true')
     p.add_argument('--batch', type=int, default=64)
     p.add_argument('--json', type=Path, required=True)
+    golden = p.add_mutually_exclusive_group()
+    golden.add_argument('--write-golden', type=Path)
+    golden.add_argument('--golden', type=Path)
     args = p.parse_args()
     engine = LLM(args.model, gpu_memory_utilization=.55, max_num_seqs=args.batch, enforce_eager=args.eager, batch_invariant=args.invariant)
     tokenizer = engine.tokenizer
@@ -94,6 +98,17 @@ def main():
     result = dict(batch=args.batch, eager=args.eager, continuation=continuation, layer_deltas=layers,
                   batch_comparison=compare(outputs['single'], outputs['mixed'], continuation),
                   decode_prefill_comparison=compare(outputs['single'], outputs['packed'], continuation))
+    canonical = outputs['single'].contiguous().cpu().numpy()
+    snapshot = dict(format=1, continuation=continuation, dtype=str(canonical.dtype), shape=list(canonical.shape),
+                    sha256=hashlib.sha256(canonical.tobytes()).hexdigest())
+    if args.invariant and not all(result[key]['equal'] for key in ('batch_comparison', 'decode_prefill_comparison')):
+        raise SystemExit('batch invariant replay diverged')
+    if args.write_golden:
+        if not args.invariant:
+            p.error('--write-golden requires --invariant')
+        args.write_golden.write_text(json.dumps(snapshot, indent=2) + '\n', encoding='utf-8')
+    if args.golden and json.loads(args.golden.read_text(encoding='utf-8')) != snapshot:
+        raise SystemExit('exact logprob golden mismatch')
     args.json.write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
     print(json.dumps(result, indent=2))
 
