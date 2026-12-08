@@ -4,6 +4,7 @@ import torch.nn.functional as F
 import torch.distributed as dist
 
 from nanovllm.utils.context import get_context
+from nanovllm.layers.fixed_linear import fixed_linear
 
 
 class VocabParallelEmbedding(nn.Module):
@@ -44,6 +45,11 @@ class VocabParallelEmbedding(nn.Module):
 
 class ParallelLMHead(VocabParallelEmbedding):
 
+    def project(self, x):
+        if getattr(self, 'batch_invariant', False):
+            return fixed_linear(x, self.weight, output_dtype=torch.float32)
+        return F.linear(x, self.weight)
+
     def __init__(
         self,
         num_embeddings: int,
@@ -58,7 +64,7 @@ class ParallelLMHead(VocabParallelEmbedding):
         if context.is_prefill:
             last_indices = context.cu_seqlens_q[1:] - 1
             x = x[last_indices].contiguous()
-        logits = F.linear(x, self.weight)
+        logits = self.project(x)
         if self.tp_size > 1:
             all_logits = [torch.empty_like(logits) for _ in range(self.tp_size)] if self.tp_rank == 0 else None
             dist.gather(logits, all_logits, 0)

@@ -4,6 +4,9 @@ import torch.nn.functional as F
 import torch.distributed as dist
 
 
+from nanovllm.layers.fixed_linear import fixed_linear
+
+
 def divide(numerator, denominator):
     assert numerator % denominator == 0
     return numerator // denominator
@@ -48,7 +51,7 @@ class ReplicatedLinear(LinearBase):
         param.data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.linear(x, self.weight, self.bias)
+        return fixed_linear(x, self.weight, self.bias) if getattr(self, 'batch_invariant', False) else F.linear(x, self.weight, self.bias)
 
 
 class ColumnParallelLinear(LinearBase):
@@ -70,7 +73,7 @@ class ColumnParallelLinear(LinearBase):
         param_data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.linear(x, self.weight, self.bias)
+        return fixed_linear(x, self.weight, self.bias) if getattr(self, 'batch_invariant', False) else F.linear(x, self.weight, self.bias)
 
 
 class MergedColumnParallelLinear(ColumnParallelLinear):
@@ -150,7 +153,9 @@ class RowParallelLinear(LinearBase):
         param_data.copy_(loaded_weight)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        y = F.linear(x, self.weight, self.bias if self.tp_rank == 0 else None)
+        bias = self.bias if self.tp_rank == 0 else None
+        linear = fixed_linear if getattr(self, 'batch_invariant', False) else F.linear
+        y = linear(x, self.weight, bias)
         if self.tp_size > 1:
             dist.all_reduce(y)
         return y

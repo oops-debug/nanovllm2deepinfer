@@ -42,10 +42,10 @@ def replay(runner, prompts, continuation, *, packed=False, num_layers=2):
             hook.remove()
     if packed:
         hidden = hidden[sizes[0]-1:sizes[0]+len(continuation)-1]
-        logits = F.linear(hidden, runner.model.lm_head.weight).float()
+        logits = runner.model.lm_head.project(hidden).float()
     else:
         last = cache.tensor(sizes).cumsum(0)-1
-        logits = [F.linear(hidden[last], runner.model.lm_head.weight)[0].float()]
+        logits = [runner.model.lm_head.project(hidden[last])[0].float()]
         for i, token in enumerate(continuation[:-1]):
             positions = cache.context(rows, [size+i for size in sizes], [1]*len(rows))
             try:
@@ -73,11 +73,12 @@ def compare(left, right, continuation):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--model', required=True)
+    p.add_argument('--invariant', action='store_true')
     p.add_argument('--eager', action='store_true')
     p.add_argument('--batch', type=int, default=64)
     p.add_argument('--json', type=Path, required=True)
     args = p.parse_args()
-    engine = LLM(args.model, gpu_memory_utilization=.55, max_num_seqs=args.batch, enforce_eager=args.eager)
+    engine = LLM(args.model, gpu_memory_utilization=.55, max_num_seqs=args.batch, enforce_eager=args.eager, batch_invariant=args.invariant)
     tokenizer = engine.tokenizer
     prompt = tokenizer.encode('Write one sentence about the Pacific Ocean.')
     continuation = tokenizer.encode('The Pacific Ocean is the largest ocean in the world.', add_special_tokens=False)

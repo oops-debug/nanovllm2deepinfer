@@ -33,6 +33,14 @@ class ModelRunner:
         torch.set_default_device("cuda")
         self.model = Qwen3ForCausalLM(hf_config)
         load_model(self.model, config.model)
+        if config.batch_invariant:
+            from nanovllm.layers.attention import Attention
+            from nanovllm.layers.embed_head import ParallelLMHead
+            from nanovllm.layers.linear import LinearBase
+
+            for module in self.model.modules():
+                if isinstance(module, (Attention, ParallelLMHead, LinearBase)):
+                    module.batch_invariant = True
         self.sampler = Sampler()
         self.cuda_events = [torch.cuda.Event(enable_timing=True) for _ in range(3)]
         self.init_input_buffers()
