@@ -1,4 +1,5 @@
 from collections import deque
+from enum import Enum, auto
 import xxhash
 import numpy as np
 
@@ -21,6 +22,13 @@ class Block:
         self.ref_count = 1
         self.hash = -1
         self.token_ids = []
+
+
+class AllocStatus(Enum):
+    # DeepInfer csrc/engine/block_manager.hpp:128
+    OK = auto()      # fits now
+    LATER = auto()   # does not fit now, will once others finish
+    NEVER = auto()   # will not fit even into an empty cache
 
 
 class BlockManager:
@@ -55,7 +63,7 @@ class BlockManager:
         self.used_block_ids.remove(block_id)
         self.free_block_ids.append(block_id)
 
-    def can_allocate(self, seq: Sequence) -> int:
+    def can_allocate(self, seq: Sequence) -> tuple[AllocStatus, int]:
         h = -1
         num_cached_blocks = 0
         num_new_blocks = seq.num_blocks
@@ -68,9 +76,11 @@ class BlockManager:
             num_cached_blocks += 1
             if block_id in self.used_block_ids:
                 num_new_blocks -= 1
+        if seq.num_blocks >= len(self.blocks):
+            return AllocStatus.NEVER, 0
         if len(self.free_block_ids) < num_new_blocks:
-            return -1
-        return num_cached_blocks
+            return AllocStatus.LATER, 0
+        return AllocStatus.OK, num_cached_blocks
 
     def allocate(self, seq: Sequence, num_cached_blocks: int):
         assert not seq.block_table
@@ -99,6 +109,19 @@ class BlockManager:
                 self._deallocate_block(block_id)
         seq.num_cached_tokens = 0
         seq.block_table.clear()
+
+    def pin(self, block_ids: list[int]):
+        """One more user of each block (block_manager.hpp pin_blocks)."""
+        for block_id in block_ids:
+            self.blocks[block_id].ref_count += 1
+
+    def unpin(self, block_ids: list[int]):
+        """One user fewer; a block nobody uses goes back to the free list."""
+        for block_id in block_ids:
+            block = self.blocks[block_id]
+            block.ref_count -= 1
+            if block.ref_count == 0:
+                self._deallocate_block(block_id)
 
     def can_append(self, seq: Sequence) -> bool:
         return len(self.free_block_ids) >= (len(seq) % self.block_size == 1)

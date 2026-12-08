@@ -1,15 +1,29 @@
 from copy import copy
-from enum import Enum, auto
+from enum import IntEnum, auto
 from itertools import count
 from time import perf_counter
 
 from nanovllm.sampling_params import SamplingParams
 
 
-class SequenceStatus(Enum):
+class SequenceStatus(IntEnum):
+    # DeepInfer csrc/engine/sequence.hpp:30. Order matters: every FINISHED_* comes after RUNNING.
     WAITING = auto()
     RUNNING = auto()
-    FINISHED = auto()
+    FINISHED_STOPPED = auto()
+    FINISHED_LENGTH_CAPPED = auto()
+    FINISHED_ABORTED = auto()
+    FINISHED_IGNORED = auto()
+    FINISHED_PREEMPTED = auto()
+
+
+FINISH_REASONS = {
+    SequenceStatus.FINISHED_STOPPED: "stop",
+    SequenceStatus.FINISHED_LENGTH_CAPPED: "length",
+    SequenceStatus.FINISHED_ABORTED: "abort",
+    SequenceStatus.FINISHED_IGNORED: "prompt_length_exceeded",
+    SequenceStatus.FINISHED_PREEMPTED: "insufficient_system_resource",
+}
 
 
 class Sequence:
@@ -30,10 +44,12 @@ class Sequence:
         self.temperature = sampling_params.temperature
         self.max_tokens = sampling_params.max_tokens
         self.ignore_eos = sampling_params.ignore_eos
+        self.n = sampling_params.n
 
         self.arrival_time = perf_counter()
         self.token_times: list[float] = []
         self.num_preemptions = 0
+        self.total_inflight_tokens = 0
 
     def __len__(self):
         return self.num_tokens
@@ -43,7 +59,11 @@ class Sequence:
 
     @property
     def is_finished(self):
-        return self.status == SequenceStatus.FINISHED
+        return self.status >= SequenceStatus.FINISHED_STOPPED
+
+    @property
+    def finish_reason(self) -> str | None:
+        return FINISH_REASONS.get(self.status)
 
     @property
     def num_completion_tokens(self):
@@ -59,7 +79,7 @@ class Sequence:
 
     @property
     def num_blocks(self):
-        return (self.num_tokens + self.block_size - 1) // self.block_size
+        return (self.num_tokens + self.total_inflight_tokens + self.block_size - 1) // self.block_size
 
     @property
     def last_block_num_tokens(self):
@@ -68,6 +88,13 @@ class Sequence:
     def block(self, i):
         assert 0 <= i < self.num_blocks
         return self.token_ids[i*self.block_size: (i+1)*self.block_size]
+
+    def reset_for_recompute(self):
+        """Back to an unprefilled prompt after preemption: its KV is gone, prompt + output so far are redone (sequence.hpp:223, :258)."""
+        self.num_cached_tokens = 0
+        self.num_scheduled_tokens = 0
+        self.is_prefill = True
+        self.total_inflight_tokens = 0
 
     def append_token(self, token_id: int):
         self.token_ids.append(token_id)

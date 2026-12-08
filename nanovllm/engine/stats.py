@@ -18,6 +18,8 @@ class StepRecord:
     seq_ids: list[int] = field(default_factory=list)
     finished: list[int] = field(default_factory=list)
     preempted: list[int] = field(default_factory=list)
+    recomputed_tokens: int = 0  # sum of num_tokens of the seqs preempted this step: KV thrown away
+    num_used_blocks: int = 0    # KV blocks held after scheduling this step
 
     @property
     def gpu_busy(self) -> float:
@@ -32,6 +34,7 @@ class RequestRecord:
     arrival_time: float
     token_times: list[float]
     num_preemptions: int
+    finish_reason: str | None = None
 
     @property
     def ttft(self) -> float:
