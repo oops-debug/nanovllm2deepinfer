@@ -9,6 +9,7 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
+from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
 from nanovllm import LLM
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
@@ -60,13 +61,15 @@ def greedy_or_probs(logits, temperature):
 
 
 class Experiment:
-    def __init__(self, runner, drafter, batch, prompt_len, output_len, depth, temperature, seed):
+    def __init__(self, runner, drafter, batch, prompt_len, output_len, depth, temperature, seed, adaptive=False):
         self.runner, self.drafter = runner, drafter
         self.batch, self.prompt_len, self.output_len = batch, prompt_len, output_len
         self.depth, self.temperature = depth, temperature
         self.cache = PagedBatch(runner, batch, prompt_len + output_len + depth + 1)
         self.generator = torch.Generator(device=self.cache.device).manual_seed(seed)
         self.verify_seed = seed
+        self.adaptive = adaptive
+        self.curve = None
         if drafter is not None:
             drafter.set_cache(torch.empty((2, self.cache.blocks, runner.block_size, drafter.kv_heads, drafter.head_dim),
                                           device=self.cache.device, dtype=runner.kv_cache.dtype))
@@ -93,6 +96,25 @@ class Experiment:
             return greedy_or_probs(logits, self.temperature), features
         finally:
             reset_context()
+
+    def profile(self, prompts):
+        rows = list(range(self.batch))
+        first, _, _ = self.prefill(prompts, rows)
+        start = [self.prompt_len] * self.batch
+        buckets = tuple(self.batch * width for width in range(1, self.depth + 2))
+        samples = []
+        for width in range(1, self.depth + 2):
+            ids = first.repeat_interleave(width)
+            times = []
+            for attempt in range(4):
+                torch.cuda.synchronize()
+                t = perf_counter()
+                self.target(ids, rows, start, [width] * self.batch)
+                torch.cuda.synchronize()
+                if attempt:
+                    times.append(perf_counter() - t)
+            samples.append(sorted(times)[1])
+        self.curve = RuntimeCurve(buckets, tuple(samples))
 
     def draft(self, tokens, features, rows, starts, sizes):
         positions = self.cache.context(rows, starts, sizes)
@@ -123,6 +145,8 @@ class Experiment:
         first, logits, hidden = self.prefill(prompts, rows)
         for row, token in enumerate(first.tolist()):
             committed[row].append(token)
+        histories = [[0.55] * self.depth for _ in prompts]
+        lengths_histogram = [0] * (self.depth + 1)
         query_rows = 0
         decode_steps = 0
         while rows:
@@ -152,17 +176,35 @@ class Experiment:
                     next_logits, next_hidden = self.draft(token, next_hidden, rows,
                                                          [start + depth for start in starts], [1]*count)
             proposal = torch.stack(proposed, dim=1)
+            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
+            if self.adaptive:
+                budget = choose_budget([histories[row][:limit] for row, limit in zip(rows, sizes)], self.curve)
+                confidence = torch.stack([q.amax(dim=1) for q in draft_probs], dim=1)
+                sizes = allocate_on_device(confidence, budget, limits=self.cache.tensor(sizes)).tolist()
+            for size in sizes:
+                lengths_histogram[size] += 1
             target_tokens = torch.cat((last[:, None], proposal), dim=1)
             width = self.depth + 1
-            probs, feature = self.target(target_tokens.flatten(), rows, starts, [width]*count)
-            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
+            if self.adaptive:
+                query_sizes = [size + 1 for size in sizes]
+                indices = self.cache.tensor([row * width + j for row, size in enumerate(query_sizes) for j in range(size)])
+                flat_probs, feature = self.target(target_tokens.flatten()[indices], rows, starts, query_sizes)
+                probs = torch.empty((count * width, flat_probs.shape[-1]), device=last.device, dtype=flat_probs.dtype)
+                probs[indices] = flat_probs
+                offsets = [0]
+                for size in query_sizes:
+                    offsets.append(offsets[-1] + size)
+            else:
+                query_sizes = [width] * count
+                probs, feature = self.target(target_tokens.flatten(), rows, starts, query_sizes)
+                offsets = list(range(0, (count + 1) * width, width))
             uniforms = torch.rand((count, self.depth), device=last.device, generator=self.generator)
             tokens, accepted = verify_compact(probs.reshape(count, width, -1).contiguous(),
                                               torch.stack(draft_probs, dim=1), proposal, self.inverse,
                                               uniforms, self.cache.tensor(sizes, torch.int32), seed=self.verify_seed)
             self.verify_seed += 1
             packed = torch.cat((tokens, accepted[:, None]), dim=1).tolist()
-            query_rows += count * width
+            query_rows += sum(query_sizes)
             refresh, refresh_starts, refresh_sizes, sample_rows, feature_rows = [], [], [], [], []
             for index, (row, values) in enumerate(zip(rows, packed)):
                 accepted_len = values[-1]
@@ -171,13 +213,15 @@ class Experiment:
                 for j in range(sizes[index]):
                     proposed_by_position[j] += 1
                     accepted_by_position[j] += j < accepted_len
+                    if j <= accepted_len:
+                        histories[row][j] = 0.85 * histories[row][j] + 0.15 * (j < accepted_len)
                 if len(committed[row]) < self.output_len:
                     # Replace provisional draft KV with the accepted target states.
                     refresh.append(row)
                     refresh_starts.append(starts[index])
                     refresh_sizes.append(len(additions))
                     sample_rows.extend(additions)
-                    feature_rows.extend(range(index*width, index*width + len(additions)))
+                    feature_rows.extend(range(offsets[index], offsets[index] + len(additions)))
             if refresh:
                 features = feature[self.cache.tensor(feature_rows)]
                 updated_logits, updated_hidden = self.draft(self.cache.tensor(sample_rows), features, refresh,
@@ -191,13 +235,14 @@ class Experiment:
         return dict(batch=self.batch, depth=self.depth, output_tokens=sum(map(len, committed)), seconds=seconds,
                     decode_steps=decode_steps, verified_positions=query_rows,
                     accepted_by_position=accepted_by_position, proposed_by_position=proposed_by_position,
-                    tokens=committed)
+                    tokens=committed, draft_length_histogram=lengths_histogram)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
     parser.add_argument('--draft')
+    parser.add_argument('--adaptive', action='store_true')
     parser.add_argument('--batch', type=int, default=1)
     parser.add_argument('--depth', type=int, default=3)
     parser.add_argument('--prompt-length', type=int, default=256)
@@ -217,11 +262,16 @@ def main():
     rng = random.Random(args.seed)
     prompts = [[rng.randint(0,10000) for _ in range(args.prompt_length)] for _ in range(args.batch)]
     trial = Experiment(runner, draft, args.batch, args.prompt_length, args.output_length,
-                       depth, args.temperature, args.seed)
+                       depth, args.temperature, args.seed, adaptive=args.adaptive and bool(depth))
+    if trial.adaptive:
+        with torch.inference_mode():
+            trial.profile(prompts)
     trial.run(prompts)
     trial.generator.manual_seed(args.seed)
     trial.verify_seed = args.seed
     summary = trial.run(prompts)
+    if trial.curve is not None:
+        summary['latency_curve'] = dict(buckets=trial.curve.buckets, seconds=trial.curve.seconds)
     summary['throughput'] = summary['output_tokens'] / summary['seconds']
     args.json.parent.mkdir(parents=True, exist_ok=True)
     args.json.write_text(json.dumps(summary, indent=2), encoding='utf-8')
