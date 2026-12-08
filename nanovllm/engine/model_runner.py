@@ -1,4 +1,5 @@
 import pickle
+import numpy as np
 import torch
 import torch.distributed as dist
 from time import perf_counter
@@ -7,6 +8,7 @@ from multiprocessing.shared_memory import SharedMemory
 
 from nanovllm.config import Config
 from nanovllm.engine.sequence import Sequence
+from nanovllm.engine.input_buffers import InputBuffer
 from nanovllm.models.qwen3 import Qwen3ForCausalLM
 from nanovllm.layers.sampler import Sampler
 from nanovllm.utils.context import set_context, get_context, reset_context
@@ -33,6 +35,7 @@ class ModelRunner:
         load_model(self.model, config.model)
         self.sampler = Sampler()
         self.cuda_events = [torch.cuda.Event(enable_timing=True) for _ in range(3)]
+        self.init_input_buffers()
         self.warmup_model()
         self.allocate_kv_cache()
         if not self.enforce_eager:
@@ -122,30 +125,63 @@ class ModelRunner:
                 module.v_cache = self.kv_cache[1, layer_id]
                 layer_id += 1
 
+    def init_input_buffers(self):
+        config = self.config
+        tokens = max(config.max_num_batched_tokens, config.max_num_seqs)
+        seqs = config.max_num_seqs
+        blocks = (config.max_model_len + self.block_size - 1) // self.block_size
+        device = torch.device("cuda", self.rank)
+        self.input_ids = InputBuffer((tokens,), torch.int64, device)
+        self.input_positions = InputBuffer((tokens,), torch.int64, device)
+        self.slots = InputBuffer((tokens,), torch.int32, device)
+        self.lengths = InputBuffer((2 * (seqs + 1),), torch.int32, device)
+        self.tables = InputBuffer((seqs, blocks), torch.int32, device)
+        self.temperatures = InputBuffer((seqs,), torch.float32, device) if self.rank == 0 else None
+        self.positions = np.arange(config.max_model_len, dtype=np.int64)
+        self.block_offsets = np.arange(self.block_size, dtype=np.int32)
+        # Rank zero already waits in sampled.tolist(); other ranks need a host reuse fence.
+        self.input_copy_done = torch.cuda.Event() if self.rank != 0 else None
+        self.input_copy_pending = False
+
     def prepare_block_tables(self, seqs: list[Sequence]):
-        max_len = max(len(seq.block_table) for seq in seqs)
-        block_tables = [seq.block_table + [-1] * (max_len - len(seq.block_table)) for seq in seqs]
-        block_tables = torch.tensor(block_tables, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
-        return block_tables
+        count = len(seqs)
+        if count > len(self.tables.array):
+            raise ValueError("block table batch exceeds max_num_seqs")
+        table = self.tables.array[:count]
+        table.fill(-1)
+        for i, seq in enumerate(seqs):
+            n = len(seq.block_table)
+            if n > table.shape[1]:
+                raise ValueError("block table exceeds max_model_len")
+            table[i, :n] = seq.block_table
+        return self.tables.upload(count)
 
     def prepare_prefill(self, seqs: list[Sequence]):
-        input_ids = []
-        positions = []
-        cu_seqlens_q = [0]
-        cu_seqlens_k = [0]
+        if len(seqs) > self.config.max_num_seqs:
+            raise ValueError("prefill batch exceeds max_num_seqs")
+        input_ids = self.input_ids.array
+        positions = self.input_positions.array
+        cu_seqlens_q = self.lengths.array[:len(seqs) + 1]
+        cu_seqlens_k = self.lengths.array[len(seqs) + 1:2 * (len(seqs) + 1)]
+        cu_seqlens_q[0] = cu_seqlens_k[0] = 0
+        slots = self.slots.array
+        token_count = slot_count = 0
         max_seqlen_q = 0
         max_seqlen_k = 0
-        slot_mapping = []
         block_tables = None
-        for seq in seqs:
+        for row, seq in enumerate(seqs):
             start = seq.num_cached_tokens
             seqlen_q = seq.num_scheduled_tokens
             end = start + seqlen_q
             seqlen_k = end
-            input_ids.extend(seq[start:end])
-            positions.extend(range(start, end))
-            cu_seqlens_q.append(cu_seqlens_q[-1] + seqlen_q)
-            cu_seqlens_k.append(cu_seqlens_k[-1] + seqlen_k)
+            next_token = token_count + seqlen_q
+            if next_token > len(input_ids) or end > len(self.positions):
+                raise ValueError("prefill exceeds input buffer capacity")
+            input_ids[token_count:next_token] = seq[start:end]
+            positions[token_count:next_token] = self.positions[start:end]
+            token_count = next_token
+            cu_seqlens_q[row + 1] = token_count
+            cu_seqlens_k[row + 1] = int(cu_seqlens_k[row]) + seqlen_k
             max_seqlen_q = max(seqlen_q, max_seqlen_q)
             max_seqlen_k = max(seqlen_k, max_seqlen_k)
             if not seq.block_table:    # warmup
@@ -160,39 +196,34 @@ class ModelRunner:
                     slot_end = seq.block_table[i] * self.block_size + self.block_size
                 else:
                     slot_end = seq.block_table[i] * self.block_size + end - i * self.block_size
-                slot_mapping.extend(range(slot_start, slot_end))
+                count = slot_end - slot_start
+                np.add(self.block_offsets[:count], slot_start, out=slots[slot_count:slot_count + count])
+                slot_count += count
         if cu_seqlens_k[-1] > cu_seqlens_q[-1]:    # prefix cache
             block_tables = self.prepare_block_tables(seqs)
-        input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
-        positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
-        cu_seqlens_q = torch.tensor(cu_seqlens_q, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
-        cu_seqlens_k = torch.tensor(cu_seqlens_k, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
-        slot_mapping = torch.tensor(slot_mapping, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
-        set_context(True, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, max_seqlen_k, slot_mapping, None, block_tables)
-        return input_ids, positions
+        lengths = self.lengths.upload(2 * (len(seqs) + 1))
+        q, k = lengths[:len(seqs) + 1], lengths[len(seqs) + 1:]
+        set_context(True, q, k, max_seqlen_q, max_seqlen_k, self.slots.upload(slot_count), None, block_tables)
+        return self.input_ids.upload(token_count), self.input_positions.upload(token_count)
 
     def prepare_decode(self, seqs: list[Sequence]):
-        input_ids = []
-        positions = []
-        slot_mapping = []
-        context_lens = []
-        for seq in seqs:
-            input_ids.append(seq.last_token)
-            positions.append(len(seq) - 1)
-            context_lens.append(len(seq))
-            slot_mapping.append(seq.block_table[-1] * self.block_size + seq.last_block_num_tokens  - 1)
-        input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
-        positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
-        slot_mapping = torch.tensor(slot_mapping, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
-        context_lens = torch.tensor(context_lens, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
+        count = len(seqs)
         block_tables = self.prepare_block_tables(seqs)
-        set_context(False, slot_mapping=slot_mapping, context_lens=context_lens, block_tables=block_tables)
-        return input_ids, positions
+        ids, positions = self.input_ids.array, self.input_positions.array
+        slots, lengths = self.slots.array, self.lengths.array
+        for row, seq in enumerate(seqs):
+            ids[row] = seq.last_token
+            lengths[row] = seq.num_tokens
+            positions[row] = seq.num_tokens - 1
+            slots[row] = seq.block_table[-1] * self.block_size + seq.last_block_num_tokens - 1
+        set_context(False, slot_mapping=self.slots.upload(count), context_lens=self.lengths.upload(count),
+                    block_tables=block_tables)
+        return self.input_ids.upload(count), self.input_positions.upload(count)
 
     def prepare_sample(self, seqs: list[Sequence]):
-        temperatures = [seq.temperature for seq in seqs]
-        temperatures = torch.tensor(temperatures, dtype=torch.float32, pin_memory=True).cuda(non_blocking=True)
-        return temperatures
+        for row, seq in enumerate(seqs):
+            self.temperatures.array[row] = seq.temperature
+        return self.temperatures.upload(len(seqs))
 
     @torch.inference_mode()
     def run_model(self, input_ids: torch.Tensor, positions: torch.Tensor, is_prefill: bool):
@@ -220,8 +251,13 @@ class ModelRunner:
 
     def run(self, seqs: list[Sequence], is_prefill: bool) -> list[int]:
         t0 = perf_counter()
+        if self.input_copy_pending:
+            self.input_copy_done.synchronize()
         input_ids, positions = self.prepare_prefill(seqs) if is_prefill else self.prepare_decode(seqs)
         temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
+        if self.input_copy_done is not None:
+            self.input_copy_done.record()
+            self.input_copy_pending = True
         ev_forward, ev_sample, ev_end = self.cuda_events
         t1 = perf_counter()
         ev_forward.record()
