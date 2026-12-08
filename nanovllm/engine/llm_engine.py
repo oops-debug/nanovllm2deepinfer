@@ -23,6 +23,10 @@ class LLMEngine:
         config_kwargs = {k: v for k, v in kwargs.items() if k in config_fields}
         config = Config(model, **config_kwargs)
         Sequence.block_size = config.kvcache_block_size
+        native_backend = None
+        if config.scheduler_backend == 'cpp':
+            from nanovllm.engine import native_scheduler as native_backend
+        self.native_backend = native_backend
         self.ps = []
         self.events = []
         ctx = mp.get_context("spawn")
@@ -35,7 +39,7 @@ class LLMEngine:
         self.model_runner = ModelRunner(config, 0, self.events)
         self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
         config.eos = self.tokenizer.eos_token_id
-        self.scheduler = Scheduler(config)
+        self.scheduler = Scheduler(config) if native_backend is None else native_backend.make_scheduler(config)
         self.step_records: list[StepRecord] = []
         self.request_records: list[RequestRecord] = []
         self.trace = None
@@ -69,6 +73,9 @@ class LLMEngine:
     def add_request(self, prompt: str | list[int], sampling_params: SamplingParams):
         if isinstance(prompt, str):
             prompt = self.tokenizer.encode(prompt)
+        if getattr(self, 'native_backend', None) is not None:
+            self.native_backend.add_request(self.scheduler, prompt, sampling_params)
+            return
         seq = Sequence(prompt, sampling_params)
         self.scheduler.add(seq)
 
@@ -128,7 +135,8 @@ class LLMEngine:
                 finished=[seq.seq_id for seq in seqs if seq.is_finished],  # ended in this step; freed in the next
                 preempted=preempted,
                 recomputed_tokens=recomputed_tokens,
-                num_used_blocks=len(self.scheduler.block_manager.used_block_ids),
+                num_used_blocks=(self.scheduler.block_manager.used_count if getattr(self, 'native_backend', None) is not None
+                                 else len(self.scheduler.block_manager.used_block_ids)),
                 **self.model_runner.last_timing,
             )
             self.step_records.append(record)

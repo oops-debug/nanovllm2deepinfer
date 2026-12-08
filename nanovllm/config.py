@@ -20,9 +20,12 @@ class Config:
     prefill_watermark: float = 0.9      # and only while KV block usage is at most this (scheduler.hpp:80)
     stop_preempted_request: bool = False  # a preempted request ends as FINISHED_PREEMPTED instead of being recomputed (scheduler.hpp:771)
 
+    scheduler_backend: str = 'python'
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
+        if self.scheduler_backend not in ('python', 'cpp'):
+            raise ValueError('scheduler_backend must be python or cpp')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

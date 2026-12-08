@@ -1,0 +1,242 @@
+#pragma once
+
+#include <deque>
+#include <memory>
+#include <unordered_set>
+
+#include "block_manager.hpp"
+
+namespace nanovllm {
+
+using Seq = std::shared_ptr<Sequence>;
+using Batch = std::vector<Seq>;
+
+class Scheduler {
+public:
+    Scheduler(int max_seqs, int max_batched_tokens, int max_model_len, Token eos, int block_size,
+              int num_blocks, int prefill_interval, double watermark, bool stop_preempted)
+        : blocks(num_blocks, block_size), max_seqs_(max_seqs), max_batched_tokens_(max_batched_tokens),
+          max_model_len_(max_model_len), eos_(eos), block_size_(block_size),
+          prefill_interval_(prefill_interval), watermark_(watermark), stop_preempted_(stop_preempted) {}
+
+    BlockManager blocks;
+    Batch finished;
+    std::vector<SeqId> preempted;
+    std::vector<std::pair<int, int>> clone_pairs;
+    std::int64_t recomputed_tokens = 0;
+
+    Seq add(std::vector<Token> tokens, SamplingScalars sampling) {
+        auto seq = std::make_shared<Sequence>(next_id_++, block_size_, std::move(tokens), sampling);
+        if (seq->num_prompt_tokens > max_model_len_ - 1) {
+            seq->status = SequenceStatus::ignored;
+        }
+        waiting_.push_back(seq);
+        return seq;
+    }
+
+    bool is_finished() const { return waiting_.empty() && running_.empty() && prompted_.empty(); }
+
+    void abort(const std::vector<SeqId>& ids) {
+        std::unordered_set<SeqId> targets(ids.begin(), ids.end());
+        for (auto* queue : {&waiting_, &running_, &prompted_}) {
+            for (auto& seq : *queue) {
+                if (!seq->finished() && targets.contains(seq->id)) {
+                    seq->status = SequenceStatus::aborted;
+                }
+            }
+        }
+    }
+
+    std::pair<Batch, bool> schedule() {
+        for (auto* queue : {&running_, &waiting_, &prompted_}) {
+            auto live = std::remove_if(queue->begin(), queue->end(), [this](const Seq& seq) {
+                if (!seq->finished()) {
+                    return false;
+                }
+                finished.push_back(seq);
+                return true;
+            });
+            queue->erase(live, queue->end());
+        }
+        if (!waiting_.empty() && (running_.empty() || (decode_step_ % prefill_interval_ == 0 &&
+            1.0 - static_cast<double>(blocks.free_count()) / blocks.num_blocks() <= watermark_))) {
+            auto batch = prefill();
+            if (!batch.empty()) {
+                decode_step_ = 0;
+                return {std::move(batch), true};
+            }
+        }
+        admit_prompted();
+        if (running_.empty()) {
+            return {{}, true};
+        }
+        ++decode_step_;
+        return {decode(), false};
+    }
+
+    void postprocess(const Batch& batch, const std::vector<Token>& tokens, bool is_prefill) {
+        if (batch.size() != tokens.size()) {
+            throw std::invalid_argument("one sampled token per scheduled sequence required");
+        }
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            auto& seq = *batch[i];
+            if (seq.finished()) {
+                continue;
+            }
+            blocks.hash_blocks(seq);
+            seq.num_cached_tokens += seq.num_scheduled_tokens;
+            seq.num_scheduled_tokens = 0;
+            if (is_prefill && seq.num_cached_tokens < seq.num_tokens) {
+                continue;
+            }
+            seq.append_token(tokens[i]);
+            if (is_prefill && seq.completion_tokens() == 1) {
+                for (int child = 1; child < seq.sampling.n; ++child) {
+                    fork(seq);
+                }
+            }
+            if (!seq.sampling.ignore_eos && tokens[i] == eos_) {
+                seq.status = SequenceStatus::stopped;
+            } else if (seq.completion_tokens() == seq.sampling.max_tokens || seq.num_tokens >= max_model_len_) {
+                seq.status = SequenceStatus::length_capped;
+            }
+        }
+    }
+
+private:
+    Batch prefill() {
+        Batch batch;
+        int remaining = max_batched_tokens_;
+        while (!waiting_.empty() && std::ssize(batch) < max_seqs_ && remaining > 0) {
+            const auto seq = waiting_.front();
+            if (seq->block_table.empty()) {
+                auto [status, cached] = blocks.can_allocate(*seq);
+                if (status == AllocStatus::never) {
+                    seq->status = SequenceStatus::ignored;
+                    finished.push_back(seq);
+                    waiting_.pop_front();
+                    continue;
+                }
+                if (status == AllocStatus::later) {
+                    break;
+                }
+                blocks.allocate(*seq, cached);
+            }
+            int available = seq->num_tokens - seq->num_cached_tokens;
+            seq->num_scheduled_tokens = std::min(remaining, available);
+            remaining -= seq->num_scheduled_tokens;
+            if (seq->num_scheduled_tokens == available) {
+                seq->status = SequenceStatus::running;
+                waiting_.pop_front();
+                running_.push_back(seq);
+            }
+            batch.push_back(seq);
+            if (seq->num_scheduled_tokens < available) {
+                break;
+            }
+        }
+        return batch;
+    }
+
+    void schedule_decode(const Seq& seq) {
+        seq->num_scheduled_tokens = 1;
+        seq->is_prefill = false;
+        blocks.may_append(*seq);
+    }
+
+    Batch decode() {
+        if (std::ssize(running_) <= max_seqs_ && std::count_if(running_.begin(), running_.end(),
+            [this](const Seq& seq) { return blocks.needs_append(*seq); }) <= blocks.free_count()) {
+            for (const auto& seq : running_) {
+                schedule_decode(seq);
+            }
+            return {running_.begin(), running_.end()};
+        }
+        Batch sorted(running_.begin(), running_.end());
+        std::stable_sort(sorted.begin(), sorted.end(), [](const Seq& a, const Seq& b) {
+            return a->completion_tokens() > b->completion_tokens();
+        });
+        auto begin = sorted.begin();
+        auto end = sorted.end();
+        Batch scheduled;
+        while (begin < end && std::ssize(scheduled) < max_seqs_) {
+            const auto& seq = *(end - 1);
+            while (!blocks.can_append(*seq) && end - begin > 1) {
+                preempt(*begin++);
+            }
+            if (blocks.can_append(*seq)) {
+                schedule_decode(seq);
+                scheduled.push_back(seq);
+            } else {
+                preempt(seq);
+            }
+            --end;
+        }
+        if (scheduled.empty()) {
+            throw std::logic_error("no sequence can make decode progress");
+        }
+        running_.assign(begin, end);
+        running_.insert(running_.end(), scheduled.begin(), scheduled.end());
+        return scheduled;
+    }
+
+    void fork(const Sequence& parent) {
+        auto sampling = parent.sampling;
+        sampling.n = 1;
+        std::vector<Token> prompt(parent.tokens.begin(), parent.tokens.begin() + parent.num_prompt_tokens);
+        auto child = std::make_shared<Sequence>(next_id_++, block_size_, std::move(prompt), sampling);
+        child->arrival_time = parent.arrival_time;
+        child->block_table = parent.block_table;
+        child->num_cached_tokens = std::min(parent.num_cached_tokens, child->num_tokens - 1);
+        blocks.pin(child->block_table);
+        prompted_.push_back(std::move(child));
+    }
+
+    void admit_prompted() {
+        while (!prompted_.empty() && std::ssize(running_) < max_seqs_ && blocks.free_count() > 0) {
+            auto seq = prompted_.front();
+            // A one-token prompt still has one computed block to clone.
+            int num_blocks = std::max(1, (seq->num_cached_tokens + block_size_ - 1) / block_size_);
+            int src = seq->block_table.at(num_blocks - 1);
+            int dst = blocks.allocate_block();
+            clone_pairs.emplace_back(src, dst);
+            for (int i = num_blocks - 1; i < std::ssize(seq->block_table); ++i) {
+                blocks.unpin(seq->block_table[i]);
+            }
+            seq->block_table.resize(num_blocks);
+            seq->block_table.back() = dst;
+            seq->status = SequenceStatus::running;
+            running_.push_back(std::move(seq));
+            prompted_.pop_front();
+        }
+    }
+
+    void preempt(const Seq& seq) {
+        preempted.push_back(seq->id);
+        recomputed_tokens += seq->num_tokens;
+        ++seq->num_preemptions;
+        blocks.deallocate(*seq);
+        if (stop_preempted_) {
+            seq->status = SequenceStatus::preempted;
+            finished.push_back(seq);
+        } else {
+            seq->reset_for_recompute();
+            seq->status = SequenceStatus::waiting;
+            waiting_.push_front(seq);
+        }
+    }
+
+    std::deque<Seq> waiting_, running_, prompted_;
+    int max_seqs_;
+    int max_batched_tokens_;
+    int max_model_len_;
+    Token eos_;
+    int block_size_;
+    int prefill_interval_;
+    double watermark_;
+    bool stop_preempted_;
+    SeqId next_id_ = 0;
+    int decode_step_ = 0;
+};
+
+}  // namespace nanovllm
