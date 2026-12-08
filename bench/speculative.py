@@ -148,6 +148,7 @@ class Experiment:
         histories = [[0.55] * self.depth for _ in prompts]
         lengths_histogram = [0] * (self.depth + 1)
         query_rows = 0
+        drafted_positions = 0
         decode_steps = 0
         while rows:
             rows = [row for row in rows if len(committed[row]) < self.output_len]
@@ -164,23 +165,41 @@ class Experiment:
                 query_rows += count
                 continue
 
+            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
             selected_rows = self.cache.tensor(rows)
             next_logits, next_hidden = logits[selected_rows], hidden[selected_rows]
-            proposed, draft_probs = [], []
-            for depth in range(self.depth):
-                q = greedy_or_probs(next_logits, self.temperature)
-                token = self.drafter.target_token_ids(sample(q, self.generator))
-                proposed.append(token)
-                draft_probs.append(q)
-                if depth + 1 < self.depth:
-                    next_logits, next_hidden = self.draft(token, next_hidden, rows,
-                                                         [start + depth for start in starts], [1]*count)
-            proposal = torch.stack(proposed, dim=1)
-            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
             if self.adaptive:
-                budget = choose_budget([histories[row][:limit] for row, limit in zip(rows, sizes)], self.curve)
-                confidence = torch.stack([q.amax(dim=1) for q in draft_probs], dim=1)
-                sizes = allocate_on_device(confidence, budget, limits=self.cache.tensor(sizes)).tolist()
+                history = [histories[row] for row in rows]
+                budget = choose_budget([rates[:limit] for rates, limit in zip(history, sizes)], self.curve)
+                sizes = allocate_on_device(self.cache.tensor(history, torch.float32), budget,
+                                           limits=self.cache.tensor(sizes)).tolist()
+            proposed, draft_probs = [], []
+            active = list(range(count))
+            for depth in range(self.depth):
+                column = torch.zeros(count, dtype=torch.long, device=last.device)
+                probs = torch.zeros((count, logits.shape[-1]), dtype=torch.float32, device=last.device)
+                if self.adaptive:
+                    keep = [i for i, row in enumerate(active) if sizes[row] > depth]
+                    active = [active[i] for i in keep]
+                    if active:
+                        indices = self.cache.tensor(keep)
+                        next_logits, next_hidden = next_logits[indices], next_hidden[indices]
+                if active:
+                    q = greedy_or_probs(next_logits, self.temperature)
+                    token = self.drafter.target_token_ids(sample(q, self.generator))
+                    output_rows = self.cache.tensor(active)
+                    column[output_rows], probs[output_rows] = token, q
+                    advance = [i for i, row in enumerate(active) if not self.adaptive or sizes[row] > depth + 1]
+                    if depth + 1 < self.depth and advance:
+                        indices = self.cache.tensor(advance)
+                        advance_rows = [active[i] for i in advance]
+                        next_logits, next_hidden = self.draft(token[indices], next_hidden[indices],
+                            [rows[i] for i in advance_rows], [starts[i] + depth for i in advance_rows], [1]*len(advance_rows))
+                        active = advance_rows
+                drafted_positions += len(active) if not self.adaptive else sum(size > depth for size in sizes)
+                proposed.append(column)
+                draft_probs.append(probs)
+            proposal = torch.stack(proposed, dim=1)
             for size in sizes:
                 lengths_histogram[size] += 1
             target_tokens = torch.cat((last[:, None], proposal), dim=1)
@@ -233,7 +252,7 @@ class Experiment:
         torch.cuda.synchronize()
         seconds = perf_counter() - start
         return dict(batch=self.batch, depth=self.depth, output_tokens=sum(map(len, committed)), seconds=seconds,
-                    decode_steps=decode_steps, verified_positions=query_rows,
+                    decode_steps=decode_steps, verified_positions=query_rows, drafted_positions=drafted_positions,
                     accepted_by_position=accepted_by_position, proposed_by_position=proposed_by_position,
                     tokens=committed, draft_length_histogram=lengths_histogram)
 
