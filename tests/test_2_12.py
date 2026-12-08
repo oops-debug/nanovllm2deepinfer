@@ -1,7 +1,4 @@
 import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 import torch
@@ -26,7 +23,7 @@ def test_qwen3_batch_invariant_generation(eager):
     model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
     if not model or not torch.cuda.is_available():
         pytest.skip('requires an A100 and NANOVLLM_TEST_QWEN3_8B')
-    subprocess.run([sys.executable, str(Path(__file__).resolve()), model, str(int(eager))], check=True)
+    check_generation(model, eager)
 
 
 def check_generation(model, eager):
@@ -48,7 +45,3 @@ def check_generation(model, eager):
 
         atexit.unregister(engine.exit)
         engine.exit()
-
-
-if __name__ == '__main__':
-    check_generation(sys.argv[1], bool(int(sys.argv[2])))
