@@ -68,7 +68,7 @@ class MaskSampler:
 
 def run(args):
     engine = LLM(args.model, scheduler_backend='cpp', sampler_force_topk=128,
-                 gpu_memory_utilization=.55, max_num_seqs=args.batch, prefill_attempt_interval=1)
+                 gpu_memory_utilization=.55, max_num_seqs=args.batch, prefill_attempt_interval=args.prefill_interval, max_num_batched_tokens=args.prefill_tokens)
     tokenizer = engine.tokenizer
     vocab = engine.model_runner.model.lm_head.weight.shape[0]
     info = xgr.TokenizerInfo.from_huggingface(tokenizer, vocab_size=vocab)
@@ -144,7 +144,7 @@ def run(args):
     for tokens in finished.values():
         jsonschema.validate(json.loads(tokenizer.decode(tokens, skip_special_tokens=True)), SCHEMA)
     assert len(finished) == len(so_ids)
-    return dict(mode=args.mode, plain=len(plain), validated=len(finished), rejected=rejected,
+    return dict(mode=args.mode, prefill_interval=args.prefill_interval, prefill_tokens=args.prefill_tokens, plain=len(plain), validated=len(finished), rejected=rejected,
                 compile_ms=compiled_seconds*1000, arrival_stall_ms=stall*1000,
                 ordinary_tbt_p50_ms=median(token_gaps), ordinary_tbt_p99_ms=quantiles(token_gaps, n=100)[98],
                 structured_ttft_ms=median((record.token_times[0]-admission)*1000 for record in structured)
@@ -158,11 +158,13 @@ def main():
     parser.add_argument('--batch', type=int, default=256)
     parser.add_argument('--steps', type=int, default=96)
     parser.add_argument('--arrival', type=int, default=20)
+    parser.add_argument('--prefill-interval', type=int, default=1)
+    parser.add_argument('--prefill-tokens', type=int, default=16384)
     parser.add_argument('--timeout', type=float, default=20.)
     parser.add_argument('--json', type=Path)
     args = parser.parse_args()
-    if args.batch < 4 or not 0 < args.arrival < args.steps - 1:
-        parser.error('require batch >= 4 and arrival inside the ordinary decode')
+    if min(args.prefill_interval, args.prefill_tokens) < 1 or args.batch < 4 or not 0 < args.arrival < args.steps - 1:
+        parser.error('require positive prefill settings, batch >= 4 and arrival inside the ordinary decode')
     result = json.dumps(run(args), indent=2)
     if args.json:
         args.json.write_text(result + '\n', encoding='utf-8')
