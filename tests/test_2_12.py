@@ -1,3 +1,4 @@
+import gc
 import os
 
 import pytest
@@ -23,6 +24,8 @@ def test_qwen3_batch_invariant_generation(eager):
     model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
     if not model or not torch.cuda.is_available():
         pytest.skip('requires an A100 and NANOVLLM_TEST_QWEN3_8B')
+    gc.collect()
+    torch.cuda.empty_cache()
     check_generation(model, eager)
 
 
