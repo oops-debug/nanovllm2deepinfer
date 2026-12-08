@@ -7,7 +7,6 @@ from pathlib import Path
 from time import perf_counter
 
 import torch
-import torch.nn.functional as F
 
 from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm import LLM
@@ -92,7 +91,7 @@ class Experiment:
             if logits_for_last:
                 last = self.cache.tensor(sizes).cumsum(0) - 1
                 hidden = hidden[last]
-            logits = F.linear(hidden, model.lm_head.weight)
+            logits = model.lm_head.project(hidden)
             return greedy_or_probs(logits, self.temperature), features
         finally:
             reset_context()
@@ -262,6 +261,7 @@ def main():
     parser.add_argument('--model', required=True)
     parser.add_argument('--draft')
     parser.add_argument('--adaptive', action='store_true')
+    parser.add_argument('--batch-invariant', action='store_true')
     parser.add_argument('--curve-cache', type=Path)
     parser.add_argument('--batch', type=int, default=1)
     parser.add_argument('--depth', type=int, default=3)
@@ -275,8 +275,10 @@ def main():
     depth = args.depth if args.draft else 0
     if min(args.batch, args.prompt_length, args.output_length) < 1 or not 0 <= depth <= 32 or args.temperature < 0:
         parser.error('invalid batch, input, output, proposal depth or temperature')
+    if args.batch_invariant and args.adaptive:
+        parser.error('batch-invariant verification requires a fixed draft depth')
     engine = LLM(args.model, max_num_seqs=args.batch, max_model_len=4096, enforce_eager=True,
-                 gpu_memory_utilization=args.gpu_memory_utilization)
+                 gpu_memory_utilization=args.gpu_memory_utilization, batch_invariant=args.batch_invariant)
     runner = engine.model_runner
     draft = Eagle3.load(args.draft, device=runner.kv_cache.device) if depth else None
     rng = random.Random(args.seed)
