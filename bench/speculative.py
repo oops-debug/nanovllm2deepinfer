@@ -9,7 +9,7 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
+from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm import LLM
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
@@ -243,6 +243,7 @@ def main():
     parser.add_argument('--model', required=True)
     parser.add_argument('--draft')
     parser.add_argument('--adaptive', action='store_true')
+    parser.add_argument('--curve-cache', type=Path)
     parser.add_argument('--batch', type=int, default=1)
     parser.add_argument('--depth', type=int, default=3)
     parser.add_argument('--prompt-length', type=int, default=256)
@@ -263,14 +264,27 @@ def main():
     prompts = [[rng.randint(0,10000) for _ in range(args.prompt_length)] for _ in range(args.batch)]
     trial = Experiment(runner, draft, args.batch, args.prompt_length, args.output_length,
                        depth, args.temperature, args.seed, adaptive=args.adaptive and bool(depth))
+    cache_hit = False
     if trial.adaptive:
-        with torch.inference_mode():
-            trial.profile(prompts)
+        model_revision = [[p.name, p.stat().st_size, p.stat().st_mtime_ns]
+                          for p in sorted(Path(args.model).glob('*.safetensors'))]
+        key = dict(schema=1, model=model_revision, device=torch.cuda.get_device_name(), torch=torch.__version__,
+                   device_index=torch.cuda.current_device(), dtype=str(runner.kv_cache.dtype), batch=args.batch,
+                   prompt_length=args.prompt_length, depth=depth, temperature=args.temperature)
+        if args.curve_cache is not None:
+            trial.curve = load_curve(args.curve_cache, key)
+            cache_hit = trial.curve is not None
+        if trial.curve is None:
+            with torch.inference_mode():
+                trial.profile(prompts)
+            if args.curve_cache is not None:
+                save_curve(args.curve_cache, key, trial.curve)
     trial.run(prompts)
     trial.generator.manual_seed(args.seed)
     trial.verify_seed = args.seed
     summary = trial.run(prompts)
     if trial.curve is not None:
+        summary['curve_cache_hit'] = cache_hit
         summary['latency_curve'] = dict(buckets=trial.curve.buckets, seconds=trial.curve.seconds)
     summary['throughput'] = summary['output_tokens'] / summary['seconds']
     args.json.parent.mkdir(parents=True, exist_ok=True)

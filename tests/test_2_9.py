@@ -31,3 +31,18 @@ def test_device_allocation_keeps_prefixes_and_caps_lengths(device):
     assert allocate_on_device(confidences, 0).tolist() == [0, 0, 0]
     assert allocate_on_device(confidences, 3, limits=caps).tolist() == [2, 1, 0]
     assert allocate_on_device(confidences, 9, limits=caps).tolist() == [2, 2, 0]
+
+
+def test_runtime_curve_cache_matches_signature_and_expires(tmp_path):
+    from bench.draft_budget import load_curve, save_curve
+
+    path = tmp_path / 'runtime.json'
+    key = dict(batch=16, device='A100')
+    curve = RuntimeCurve((16, 32), (0.001, 0.002))
+    assert load_curve(path, key, now=1) is None
+    save_curve(path, key, curve, now=1)
+    assert load_curve(path, key, now=3600) == curve
+    assert load_curve(path, key, now=3601) is None
+    assert load_curve(path, dict(batch=32), now=2) is None
+    path.write_text('{broken')
+    assert load_curve(path, key, now=2) is None
