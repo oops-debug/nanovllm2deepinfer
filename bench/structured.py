@@ -101,11 +101,16 @@ def run(args):
     rejected = False
     finished = {}
     so_ids = set()
+    added_ids = set()
     step = 0
     with ThreadPoolExecutor(max_workers=1) as pool:
         while not engine.is_finished() or pending is not None:
             start = perf_counter()
-            if step == args.arrival and args.mode != 'plain':
+            if step == args.arrival and args.mode == 'arrival':
+                for i in range(count):
+                    seq = engine.scheduler.add(prompt, _scheduler_native.SamplingScalars(0., 8, True, 1, i))
+                    added_ids.add(seq.seq_id)
+            if step == args.arrival and args.mode in ('sync', 'async'):
                 admission = perf_counter()
                 if args.mode == 'sync':
                     pending = pool.submit(compile_schema)
@@ -133,7 +138,7 @@ def run(args):
                         finished[output.seq_id] = output.token_ids.copy()
                         sampler.matchers.pop(output.seq_id)
             step += 1
-    plain = [record for record in engine.request_records if record.seq_id not in so_ids]
+    plain = [record for record in engine.request_records if record.seq_id not in so_ids and record.seq_id not in added_ids]
     structured = [record for record in engine.request_records if record.seq_id in so_ids]
     token_gaps = [gap * 1000 for record in plain for gap in record.tbt]
     for tokens in finished.values():
@@ -149,7 +154,7 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
-    parser.add_argument('--mode', choices=['plain', 'sync', 'async'], required=True)
+    parser.add_argument('--mode', choices=['plain', 'arrival', 'sync', 'async'], required=True)
     parser.add_argument('--batch', type=int, default=256)
     parser.add_argument('--steps', type=int, default=96)
     parser.add_argument('--arrival', type=int, default=20)
