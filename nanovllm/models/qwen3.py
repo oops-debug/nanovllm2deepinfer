@@ -174,12 +174,18 @@ class Qwen3Model(nn.Module):
         self,
         input_ids: torch.Tensor,
         positions: torch.Tensor,
-    ) -> torch.Tensor:
+        feature_layers: tuple[int, ...] = (),
+    ):
         hidden_states = self.embed_tokens(input_ids)
         residual = None
-        for layer in self.layers:
+        features = []
+        for index, layer in enumerate(self.layers):
+            if index in feature_layers:
+                features.append(hidden_states if residual is None else hidden_states + residual)
             hidden_states, residual = layer(positions, hidden_states, residual)
         hidden_states, _ = self.norm(hidden_states, residual)
+        if feature_layers:
+            return hidden_states, torch.cat(features, dim=-1)
         return hidden_states
 
 
