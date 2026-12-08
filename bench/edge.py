@@ -1,4 +1,4 @@
-"""Run the 2.1 baseline edge cases with the real scheduler and fake sampling."""
+"""Run the 2.1 baseline edge cases on CPU or with a real CUDA model."""
 
 import argparse
 import sys
@@ -10,13 +10,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=("a", "b", "c"), required=True)
     parser.add_argument("--max-tokens", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--model", help="Local model directory; omit for the CPU probe")
     args = parser.parse_args()
 
-    # The public package imports the GPU runner eagerly. Give Python the real
-    # package directory without executing that initializer in this CPU probe.
-    package = ModuleType("nanovllm")
-    package.__path__ = [str(Path(__file__).resolve().parents[1] / "nanovllm")]
-    sys.modules["nanovllm"] = package
+    if not args.model:
+        # Bypass the eager GPU imports in the public package for the CPU probe.
+        package = ModuleType("nanovllm")
+        package.__path__ = [str(Path(__file__).resolve().parents[1] / "nanovllm")]
+        sys.modules["nanovllm"] = package
     from nanovllm.engine.scheduler import Scheduler
     from nanovllm.engine.sequence import Sequence
     from nanovllm.sampling_params import SamplingParams
@@ -24,11 +25,20 @@ def main():
     max_model_len = 4096
     block_size = 256
     capacity = 8 if args.case != "c" else 32
-    scheduler = Scheduler(SimpleNamespace(
-        max_num_seqs=8, max_num_batched_tokens=16384, eos=-1,
-        max_model_len=max_model_len, kvcache_block_size=block_size,
-        num_kvcache_blocks=capacity,
-    ))
+    engine = None
+    if args.model:
+        from nanovllm import LLM
+
+        engine = LLM(args.model, max_model_len=max_model_len, max_num_seqs=8,
+                     max_num_batched_tokens=max_model_len, gpu_memory_utilization=0.10)
+        scheduler = engine.scheduler
+        capacity = len(scheduler.block_manager.blocks)
+    else:
+        scheduler = Scheduler(SimpleNamespace(
+            max_num_seqs=8, max_num_batched_tokens=16384, eos=-1,
+            max_model_len=max_model_len, kvcache_block_size=block_size,
+            num_kvcache_blocks=capacity,
+        ))
     Sequence.block_size = block_size
     manager = scheduler.block_manager
 
@@ -55,7 +65,8 @@ def main():
     else:
         add(10, max_model_len, args.max_tokens)
 
-    print(f"case={args.case} CPU baseline block_size={block_size} {snapshot()}")
+    backend = "CUDA" if engine is not None else "CPU"
+    print(f"case={args.case} {backend} baseline block_size={block_size} {snapshot()}")
     try:
         for step in range(20):
             if scheduler.is_finished():
@@ -66,7 +77,7 @@ def main():
             seqs, is_prefill = scheduler.schedule()
             print(f"step={step} {'prefill' if is_prefill else 'decode'} "
                   f"scheduled={[s.seq_id for s in seqs]} {snapshot()}")
-            if args.case == "c" and not is_prefill:
+            if engine is None and args.case == "c" and not is_prefill:
                 # Simulate only the shape-sensitive graph buffer assignment,
                 # with a CPU tensor. This does not run ModelRunner or CUDA.
                 import torch
@@ -76,7 +87,9 @@ def main():
                 print(f"graph_width={captured_width} block_table_width={block_table.size(1)}")
                 graph_table = torch.empty((1, captured_width), dtype=torch.int32)
                 graph_table[:, :block_table.size(1)] = block_table
-            scheduler.postprocess(seqs, [42] * len(seqs), is_prefill)
+            token_ids = (engine.model_runner.call("run", seqs, is_prefill)
+                         if engine is not None else [42] * len(seqs))
+            scheduler.postprocess(seqs, token_ids, is_prefill)
             print(f"step={step} finished={[s.seq_id for s in scheduler.finished]}")
             scheduler.finished.clear()
         else:
