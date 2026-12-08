@@ -86,7 +86,22 @@ class Scheduler:
         return scheduled_seqs
 
     def _decode(self) -> list[Sequence]:
-        running = sorted(self.running, key = lambda seq: seq.num_completion_tokens, reverse=True)
+        # Check the whole candidate batch before mutating any KV state. Only the
+        # pressure path needs the shortest-first / longest-victim ordering.
+        if len(self.running) <= self.max_num_seqs:
+            bm = self.block_manager
+            free = len(bm.free_block_ids)
+            if sum(len(seq) % self.block_size == 1 for seq in self.running) <= free:
+                scheduled = list(self.running)
+                for seq in scheduled:
+                    seq.num_scheduled_tokens = 1
+                    seq.is_prefill = False
+                    bm.may_append(seq)
+                return scheduled
+        return self._decode_with_pressure()
+
+    def _decode_with_pressure(self) -> list[Sequence]:
+        running = sorted(self.running, key=lambda seq: seq.num_completion_tokens, reverse=True)
         scheduled = []
         l, r = 0, len(running)
         while l < r and len(scheduled) < self.max_num_seqs:
@@ -108,10 +123,12 @@ class Scheduler:
 
     def schedule(self) -> tuple[list[Sequence], bool]:
         for queue in (self.running, self.waiting, self.prompted):
-            self.finished += [seq for seq in queue if seq.is_finished]
-            live = [seq for seq in queue if not seq.is_finished]
-            queue.clear()
-            queue.extend(live)
+            for _ in range(len(queue)):
+                seq = queue[0]
+                if seq.is_finished:
+                    self.finished.append(queue.popleft())
+                else:
+                    queue.rotate(-1)
 
         if self._want_prefill():
             seqs = self._prefill()

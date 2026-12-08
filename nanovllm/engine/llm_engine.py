@@ -1,4 +1,6 @@
 import atexit
+import gc
+from functools import partial
 from dataclasses import fields
 from time import perf_counter
 from tqdm.auto import tqdm
@@ -11,6 +13,7 @@ from nanovllm.engine.sequence import Sequence
 from nanovllm.engine.scheduler import Scheduler
 from nanovllm.engine.model_runner import ModelRunner
 from nanovllm.engine.stats import StepRecord, RequestRecord
+from nanovllm.engine.step_resources import DeferredRelease, ObjectPool, RequestOutput, SequenceMetadata
 
 
 class LLMEngine:
@@ -36,9 +39,28 @@ class LLMEngine:
         self.step_records: list[StepRecord] = []
         self.request_records: list[RequestRecord] = []
         self.trace = None
+        self._init_step_resources(config.gc_interval_step)
         atexit.register(self.exit)
 
+    def _init_step_resources(self, gc_interval_step=0):
+        self.metadata_pool = ObjectPool(SequenceMetadata)
+        self.output_pool = ObjectPool(RequestOutput)
+        self.deferred = DeferredRelease()
+        self.gc_interval_step = gc_interval_step
+        self.steps_until_gc = gc_interval_step
+
+    def _release_previous(self, finished):
+        self.deferred.release()
+        for seq in finished:
+            self.scheduler.block_manager.deallocate(seq)
+        if self.gc_interval_step:
+            self.steps_until_gc -= 1
+            if not self.steps_until_gc:
+                gc.collect()
+                self.steps_until_gc = self.gc_interval_step
+
     def exit(self):
+        self.deferred.release()
         self.model_runner.call("exit")
         del self.model_runner
         for p in self.ps:
@@ -54,6 +76,19 @@ class LLMEngine:
         self.scheduler.abort(seq_ids)
 
     def step(self):
+        """Return borrowed outputs, valid until the next step or engine exit."""
+        if not hasattr(self, 'deferred'):
+            self._init_step_resources()
+        restore_gc = self.gc_interval_step and gc.isenabled()
+        if restore_gc:
+            gc.disable()
+        try:
+            return self._step()
+        finally:
+            if restore_gc:
+                gc.enable()
+
+    def _step(self):
         t0 = perf_counter()
         seqs, is_prefill = self.scheduler.schedule()
         t1 = perf_counter()
@@ -64,8 +99,21 @@ class LLMEngine:
         preempted, self.scheduler.preempted = self.scheduler.preempted, []
         recomputed_tokens, self.scheduler.recomputed_tokens = self.scheduler.recomputed_tokens, 0
         num_tokens = sum(seq.num_scheduled_tokens for seq in seqs) if is_prefill else -len(seqs)
+        release_previous = partial(self._release_previous, finished)
         if seqs:
-            token_ids = self.model_runner.call("run", seqs, is_prefill)
+            if hasattr(self.model_runner, 'run_step'):
+                metadata = []
+                for seq in seqs:
+                    item = self.metadata_pool.acquire()
+                    item.seq = seq
+                    metadata.append(item)
+                try:
+                    token_ids = self.model_runner.run_step(metadata, is_prefill, release_previous)
+                finally:
+                    self.deferred.collect(self.metadata_pool, metadata)
+            else:
+                token_ids = self.model_runner.call("run", seqs, is_prefill)
+                release_previous()
             t2 = perf_counter()
             self.scheduler.postprocess(seqs, token_ids, is_prefill)
             t3 = perf_counter()
@@ -86,8 +134,10 @@ class LLMEngine:
             self.step_records.append(record)
             if self.trace is not None:
                 self.trace(record)
+        else:
+            release_previous()
+        outputs = []
         for seq in finished:
-            self.scheduler.block_manager.deallocate(seq)
             self.request_records.append(RequestRecord(
                 seq_id=seq.seq_id,
                 num_prompt_tokens=seq.num_prompt_tokens,
@@ -97,7 +147,13 @@ class LLMEngine:
                 num_preemptions=seq.num_preemptions,
                 finish_reason=seq.finish_reason,
             ))
-        outputs = [(seq.seq_id, seq.completion_token_ids, seq.finish_reason) for seq in finished]
+            output = self.output_pool.acquire()
+            output.seq_id = seq.seq_id
+            output.token_ids = seq.completion_token_ids
+            output.finish_reason = seq.finish_reason
+            outputs.append(output)
+        # Keep ownership separate from the list handed to callers.
+        self.deferred.collect(self.output_pool, tuple(outputs))
         return outputs, num_tokens
 
     def is_finished(self):
@@ -127,11 +183,12 @@ class LLMEngine:
                 "Prefill": f"{int(prefill_throughput)}tok/s",
                 "Decode": f"{int(decode_throughput)}tok/s",
             })
-            for seq_id, token_ids, finish_reason in output:
-                outputs[seq_id] = token_ids, finish_reason
+            for result in output:
+                owned = result.clone()
+                outputs[owned.seq_id] = owned
                 pbar.update(1)
         pbar.close()
         outputs = [outputs[seq_id] for seq_id in sorted(outputs.keys())]
-        outputs = [{"text": self.tokenizer.decode(token_ids), "token_ids": token_ids, "finish_reason": finish_reason}
-                   for token_ids, finish_reason in outputs]
+        outputs = [{"text": self.tokenizer.decode(result.token_ids), "token_ids": result.token_ids,
+                    "finish_reason": result.finish_reason} for result in outputs]
         return outputs

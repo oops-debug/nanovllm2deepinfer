@@ -249,7 +249,14 @@ class ModelRunner:
         src, dst = zip(*pairs)
         self.kv_cache[:, :, list(dst)] = self.kv_cache[:, :, list(src)]
 
-    def run(self, seqs: list[Sequence], is_prefill: bool) -> list[int]:
+    def run_step(self, metadata, is_prefill, pre_sampler_sync):
+        # Send only data to workers; the callback owns rank-zero CPU resources.
+        seqs = [item.seq for item in metadata]
+        if self.world_size > 1:
+            self.write_shm("run", seqs, is_prefill)
+        return self.run(seqs, is_prefill, pre_sampler_sync=pre_sampler_sync)
+
+    def run(self, seqs: list[Sequence], is_prefill: bool, *, pre_sampler_sync=None) -> list[int]:
         t0 = perf_counter()
         if self.input_copy_pending:
             self.input_copy_done.synchronize()
@@ -268,6 +275,8 @@ class ModelRunner:
         if self.rank == 0:
             sampled = self.sampler(logits, temperatures)
             ev_end.record()
+            if pre_sampler_sync is not None:
+                pre_sampler_sync()
             token_ids = sampled.tolist()
             t3 = perf_counter()
             self.last_timing = dict(
