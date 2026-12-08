@@ -40,14 +40,14 @@ def summarize_requests(requests, duration: float) -> dict:
         "requests": len(requests),
         "output_tokens": output_tokens,
         "throughput": output_tokens / duration,
-        "ttft": dist([r.ttft for r in requests]),
+        "ttft": dist([r.ttft for r in requests if r.token_times]),  # ignored / early-aborted ones never got a token
         "tbt": dist([t for r in requests for t in r.tbt]),
         "preempted_requests": sum(r.num_preemptions > 0 for r in requests),
     }
 
 
 def format_report(scenario: str, steps: dict, requests: dict) -> str:
-    ms = lambda d: "  ".join(f"{k}={v * 1e3:.2f}" for k, v in d.items())
+    ms = lambda d: "  ".join(f"{k}={v * 1e3:.2f}" for k, v in d.items()) or "-"  # empty when no request finished
     lines = [f"== {scenario} ==",
              f"requests={requests['requests']}  output_tokens={requests['output_tokens']}  "
              f"throughput={requests['throughput']:.1f} tok/s",
