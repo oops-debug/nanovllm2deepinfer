@@ -10,7 +10,7 @@ FIELDS = ("is_prefill", "seq_ids", "finished", "preempted", "num_seqs",
           "num_tokens", "recomputed_tokens", "num_used_blocks")
 
 
-def compare(before: list[dict], after: list[dict]) -> None:
+def compare(before: list[dict], after: list[dict], id_offset: int = 0) -> None:
     if not before or not after:
         raise ValueError("both traces must contain at least one step")
     end = object()
@@ -25,18 +25,22 @@ def compare(before: list[dict], after: list[dict]) -> None:
             if missing:
                 raise ValueError(f"step {step}: missing {', '.join(missing)} in {side} trace")
         for field in FIELDS:
-            if left[field] != right[field]:
-                raise ValueError(f"step {step}, {field}: before={left[field]!r}, after={right[field]!r}")
+            actual = right[field]
+            if id_offset and field in ('seq_ids', 'finished', 'preempted'):
+                actual = [seq_id + id_offset for seq_id in actual]
+            if left[field] != actual:
+                raise ValueError(f"step {step}, {field}: before={left[field]!r}, after={actual!r}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
     parser.add_argument("after")
+    parser.add_argument('--id-offset', type=int, default=0, help='constant to add to candidate IDs')
     args = parser.parse_args()
     try:
         before, after = read_trace(args.before), read_trace(args.after)
-        compare(before, after)
+        compare(before, after, args.id_offset)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(f"Matched {len(before)} steps")

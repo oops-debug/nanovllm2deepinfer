@@ -220,6 +220,26 @@ class ModelRunner:
                     block_tables=block_tables)
         return self.input_ids.upload(count), self.input_positions.upload(count)
 
+    def prepare_native(self, seqs, is_prefill):
+        from nanovllm import _scheduler_native
+
+        count = len(seqs)
+        sample = self.temperatures.array if self.rank == 0 else None
+        tokens, slots, max_q, max_k, has_prefix = _scheduler_native.pack_inputs(
+            seqs, is_prefill, self.input_ids.array, self.input_positions.array, self.slots.array,
+            self.lengths.array, self.tables.array, sample)
+        slot_mapping = self.slots.upload(slots)
+        if is_prefill:
+            lengths = self.lengths.upload(2 * (count + 1))
+            q, k = lengths[:count + 1], lengths[count + 1:]
+            tables = self.tables.upload(count) if has_prefix else None
+            set_context(True, q, k, max_q, max_k, slot_mapping, None, tables)
+        else:
+            set_context(False, slot_mapping=slot_mapping, context_lens=self.lengths.upload(count),
+                        block_tables=self.tables.upload(count))
+        temperatures = self.temperatures.upload(count) if sample is not None else None
+        return self.input_ids.upload(tokens), self.input_positions.upload(tokens), temperatures
+
     def prepare_sample(self, seqs: list[Sequence]):
         for row, seq in enumerate(seqs):
             self.temperatures.array[row] = seq.temperature
@@ -260,8 +280,11 @@ class ModelRunner:
         t0 = perf_counter()
         if self.input_copy_pending:
             self.input_copy_done.synchronize()
-        input_ids, positions = self.prepare_prefill(seqs) if is_prefill else self.prepare_decode(seqs)
-        temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
+        if getattr(self.config, 'scheduler_backend', 'python') == 'cpp' and seqs and not isinstance(seqs[0], Sequence):
+            input_ids, positions, temperatures = self.prepare_native(seqs, is_prefill)
+        else:
+            input_ids, positions = self.prepare_prefill(seqs) if is_prefill else self.prepare_decode(seqs)
+            temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
         if self.input_copy_done is not None:
             self.input_copy_done.record()
             self.input_copy_pending = True

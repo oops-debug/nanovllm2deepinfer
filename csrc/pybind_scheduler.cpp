@@ -2,12 +2,13 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "scheduler.hpp"
+#include "prepare_input.hpp"
 
 namespace py = pybind11;
 using namespace nanovllm;
 
 PYBIND11_MODULE(_scheduler_native, m) {
+    m.def("pack_inputs", &pack_inputs);
     py::class_<SamplingScalars>(m, "SamplingScalars")
         .def(py::init<double, int, bool, int>());
 
