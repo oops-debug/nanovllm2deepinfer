@@ -13,7 +13,7 @@ using Array = py::array_t<T, py::array::c_style>;
 
 inline std::tuple<int, int, int, int, bool> pack_inputs(
     const Batch& batch, bool prefill, Array<Token> ids, Array<Token> positions,
-    Array<int> slots, Array<int> lengths, Array<int> tables, py::object temperatures) {
+    Array<int> slots, Array<int> lengths, Array<int> tables, py::object temperatures, bool lookahead) {
     const auto rows = std::ssize(batch);
     if (ids.ndim() != 1 || positions.ndim() != 1 || slots.ndim() != 1 || lengths.ndim() != 1 ||
         tables.ndim() != 2 || tables.shape(0) < rows || lengths.size() < (prefill ? 2 * (rows + 1) : rows)) {
@@ -51,10 +51,11 @@ inline std::tuple<int, int, int, int, bool> pack_inputs(
         if (temperature_data) {
             temperature_data[row] = static_cast<float>(seq.sampling.temperature);
         }
-        int start = prefill ? seq.num_cached_tokens : seq.num_tokens - 1;
+        int length = seq.num_tokens + (lookahead ? seq.total_inflight_tokens : 0);
+        int start = prefill ? seq.num_cached_tokens : length - 1;
         int count = prefill ? seq.num_scheduled_tokens : 1;
         int end = start + count;
-        if (start < 0 || count <= 0 || end > seq.num_tokens || token_count + count > std::min(ids.size(), positions.size()) ||
+        if (start < 0 || count <= 0 || end > length || token_count + count > std::min(ids.size(), positions.size()) ||
             slot_count + count > slots.size() || (prefill && end > std::ssize(seq.tokens))) {
             throw std::invalid_argument("scheduled tokens exceed input capacity");
         }
@@ -71,7 +72,7 @@ inline std::tuple<int, int, int, int, bool> pack_inputs(
             max_k = std::max(max_k, end);
             has_prefix |= start > 0;
         } else {
-            seq_lengths[row] = seq.num_tokens;
+            seq_lengths[row] = length;
         }
     }
     return {token_count, slot_count, max_q, max_k, has_prefix};

@@ -8,7 +8,9 @@ namespace py = pybind11;
 using namespace nanovllm;
 
 PYBIND11_MODULE(_scheduler_native, m) {
-    m.def("pack_inputs", &pack_inputs);
+    m.def("pack_inputs", &pack_inputs, py::arg("batch"), py::arg("prefill"), py::arg("ids"),
+          py::arg("positions"), py::arg("slots"), py::arg("lengths"), py::arg("tables"),
+          py::arg("temperatures"), py::arg("lookahead") = false);
     py::class_<SamplingScalars>(m, "SamplingScalars")
         .def(py::init<double, int, bool, int>());
 
@@ -89,6 +91,9 @@ PYBIND11_MODULE(_scheduler_native, m) {
         .def("is_finished", &Scheduler::is_finished)
         .def("schedule", &Scheduler::schedule, py::call_guard<py::gil_scoped_release>())
         .def("postprocess", &Scheduler::postprocess, py::call_guard<py::gil_scoped_release>())
+        .def("reserve_overlap", &Scheduler::reserve_overlap, py::call_guard<py::gil_scoped_release>())
+        .def("begin_decode", &Scheduler::begin_decode, py::call_guard<py::gil_scoped_release>())
+        .def("complete_decode", &Scheduler::complete_decode, py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("block_manager", [](Scheduler& s) -> BlockManager& { return s.blocks; },
                                py::return_value_policy::reference_internal)
         .def_readwrite("finished", &Scheduler::finished)

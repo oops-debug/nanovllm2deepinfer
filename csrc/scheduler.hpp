@@ -74,6 +74,53 @@ public:
         return {decode(), false};
     }
 
+    // Fast path for the steps where the running batch stays in place. Prefill,
+    // COW admission and pressure wait for the older result before mutating KV.
+    bool reserve_overlap(const Batch& previous) {
+        if (previous.empty() || previous.size() != running_.size() || !prompted_.empty() ||
+            (!waiting_.empty() && decode_step_ % prefill_interval_ == 0 &&
+             1.0 - static_cast<double>(blocks.free_count()) / blocks.num_blocks() <= watermark_)) {
+            return false;
+        }
+        int needed = 0;
+        for (std::size_t i = 0; i < previous.size(); ++i) {
+            const auto& seq = *previous[i];
+            if (previous[i] != running_[i] || seq.finished() || seq.total_inflight_tokens != 1) {
+                return false;
+            }
+            needed += (seq.num_tokens + seq.total_inflight_tokens) % block_size_ == 1;
+        }
+        if (needed > blocks.free_count()) {
+            return false;
+        }
+        for (const auto& seq : previous) {
+            if ((seq->num_tokens + seq->total_inflight_tokens) % block_size_ == 1) {
+                seq->block_table.push_back(blocks.allocate_block());
+            }
+        }
+        ++decode_step_;
+        return true;
+    }
+
+    void begin_decode(const Batch& batch) {
+        for (const auto& seq : batch) {
+            ++seq->total_inflight_tokens;
+        }
+    }
+
+    void complete_decode(const Batch& batch, const std::vector<Token>& tokens) {
+        for (const auto& seq : batch) {
+            if (seq->total_inflight_tokens <= 0) {
+                throw std::logic_error("decode completion without an in-flight token");
+            }
+        }
+        for (const auto& seq : batch) {
+            --seq->total_inflight_tokens;
+            seq->num_scheduled_tokens = 1;
+        }
+        postprocess(batch, tokens, false);
+    }
+
     void postprocess(const Batch& batch, const std::vector<Token>& tokens, bool is_prefill) {
         if (batch.size() != tokens.size()) {
             throw std::invalid_argument("one sampled token per scheduled sequence required");
