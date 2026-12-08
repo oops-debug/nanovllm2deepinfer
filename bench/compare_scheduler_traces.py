@@ -32,14 +32,44 @@ def compare(before: list[dict], after: list[dict], id_offset: int = 0) -> None:
                 raise ValueError(f"step {step}, {field}: before={left[field]!r}, after={actual!r}")
 
 
+def effective_schedule(rows: list[dict]) -> tuple[list[tuple], int]:
+    """Remove the already launched row after a request's finish was observed."""
+    finished = set()
+    dropped = set()
+    steps = []
+    for row in rows:
+        live = []
+        for seq_id in row['seq_ids']:
+            if seq_id not in finished:
+                live.append(seq_id)
+                continue
+            if row['is_prefill'] or seq_id in dropped:
+                raise ValueError(f"unexpected reschedule of finished sequence {seq_id}")
+            dropped.add(seq_id)
+        if live or row['finished'] or row['preempted']:
+            steps.append((row['is_prefill'], live, row['finished'], row['preempted'], row['recomputed_tokens']))
+        finished.update(row['finished'])
+    return steps, len(dropped)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
     parser.add_argument("after")
     parser.add_argument('--id-offset', type=int, default=0, help='constant to add to candidate IDs')
+    parser.add_argument('--overlap', action='store_true', help='compare committed schedule decisions')
     args = parser.parse_args()
     try:
         before, after = read_trace(args.before), read_trace(args.after)
+        if args.overlap:
+            if args.id_offset:
+                raise ValueError('--overlap expects the same backend and ID namespace')
+            left, dropped_before = effective_schedule(before)
+            right, dropped_after = effective_schedule(after)
+            if not left or dropped_before or left != right:
+                raise ValueError('effective schedule differs from the synchronous baseline')
+            print(f'Matched {len(left)} effective steps and excluded {dropped_after} discarded decode rows')
+            return
         compare(before, after, args.id_offset)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
