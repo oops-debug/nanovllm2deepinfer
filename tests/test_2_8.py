@@ -183,3 +183,31 @@ assert all(len(row) == 24 for row in results[1])
     gc.collect()
     torch.cuda.empty_cache()
     subprocess.run([sys.executable, '-c', script, model, draft, str(adaptive)], check=True, timeout=240)
+
+
+@pytest.mark.parametrize('blocks, allowed', [(2, False), (3, True)])
+def test_speculative_pair_keeps_pages_until_second_commit(blocks, allowed):
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config(num_kvcache_blocks=blocks))
+    seq = scheduler.add([1, 2, 3], native.SamplingScalars(1., 12, True, 1))
+    batch, prefill = scheduler.schedule()
+    scheduler.postprocess(batch, [20], prefill)
+    batch, prefill = scheduler.schedule()
+    assert not prefill and scheduler.reserve_speculative(batch, [3]) == [3]
+    assert scheduler.block_manager.used_count == 2
+    assert scheduler.reserve_speculative_pair(batch) is allowed
+    if not allowed:
+        assert scheduler.block_manager.used_count == 2
+        assert scheduler.commit_speculative(batch, [[21]]) == 1
+        assert scheduler.block_manager.used_count == 1
+        return
+
+    assert scheduler.block_manager.used_count == 3
+    assert scheduler.commit_speculative(batch, [[21, 22, 23, 24]], True) == 4
+    assert seq.num_scheduled_tokens == 4
+    assert scheduler.block_manager.used_count == 3
+    assert scheduler.commit_speculative(batch, [[25]]) == 1
+    assert seq.num_cached_tokens == 8
+    assert seq.num_scheduled_tokens == 0
+    assert scheduler.block_manager.used_count == 2
