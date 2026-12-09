@@ -1,0 +1,20 @@
+[
+  {
+    "id": 12,
+    "batch": 4,
+    "batched": 368,
+    "single": 564
+  },
+  {
+    "id": 38,
+    "batch": 4,
+    "batched": 260,
+    "single": 310
+  },
+  {
+    "id": 39,
+    "batch": 4,
+    "batched": 557,
+    "single": 3522
+  }
+]
