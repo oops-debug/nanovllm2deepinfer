@@ -64,3 +64,20 @@ def test_cuda_regions_share_pages_without_overwriting_neighbors():
                           stored_bytes=layout.stored_state_bytes,
                           layer_bytes=[layer.page_length for layer in layout.layers],
                           gpu=torch.cuda.get_device_name())))
+
+
+@pytest.mark.parametrize('count', [2, 4, 21, 40])
+def test_matches_pinned_deepinfer_layout(count):
+    from v41_layout_oracle import reference_layout
+
+    import os
+    root = Path(os.environ.get('DEEPINFER_REFERENCE', 'reference/DeepInfer'))
+    if not (root / 'deepinfer/worker/cache_engine.py').is_file():
+        pytest.skip('initialize the pinned DeepInfer source or set DEEPINFER_REFERENCE')
+    expected, stored_bytes, page_shape, state_shape = reference_layout(root, fixture(), count, 128, 64)
+    layout = plan_cache(fixture(), layers=count)
+    actual = [(i, layer.page_offset, layer.page_length) for i, layer in enumerate(layout.layers) if layer.page_length]
+    assert actual == expected
+    assert layout.stored_state_bytes == stored_bytes
+    assert (layout.page_bytes,) == page_shape
+    assert (StateSlots(64).count, layout.state_bytes) == state_shape
