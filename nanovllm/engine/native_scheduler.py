@@ -13,3 +13,9 @@ def create_request(scheduler, prompt, params):
                                       params.request_seed(), params.first_n_token_no_eos,
                                       params.json_schema is not None)
     return scheduler.create(prompt, sampling)
+
+
+def add_request(scheduler, prompt, params):
+    seq = create_request(scheduler, prompt, params)
+    scheduler.admit(seq)
+    return seq

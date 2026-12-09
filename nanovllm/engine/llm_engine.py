@@ -48,6 +48,7 @@ class LLMEngine:
         self.step_records: list[StepRecord] = []
         self.request_records: list[RequestRecord] = []
         self.trace = None
+        self.grammar = None
         self._init_step_resources(config.gc_interval_step)
         atexit.register(self.exit)
 
@@ -71,6 +72,8 @@ class LLMEngine:
     def exit(self):
         self.flush_inflight()
         self.deferred.release()
+        if self.grammar is not None:
+            self.grammar.close()
         self.model_runner.call("exit")
         del self.model_runner
         for p in self.ps:
@@ -79,13 +82,33 @@ class LLMEngine:
     def add_request(self, prompt: str | list[int], sampling_params: SamplingParams):
         if isinstance(prompt, str):
             prompt = self.tokenizer.encode(prompt)
+        if not prompt:
+            raise ValueError('prompt must contain at least one token')
+        backend = getattr(self, 'native_backend', None)
+        seq = backend.create_request(self.scheduler, prompt, sampling_params) if backend else Sequence(prompt, sampling_params)
+        if sampling_params.json_schema is None:
+            self._admit(seq)
+        else:
+            from copy import deepcopy
+            from nanovllm.engine.grammar import GrammarRequests
+
+            if self.grammar is None:
+                runner = self.model_runner
+                head = runner.model.lm_head
+                self.grammar = GrammarRequests(self.tokenizer, head.num_embeddings, head.weight.device, runner.config.eos)
+                runner.grammar = self.grammar
+            self.grammar.submit(seq, deepcopy(sampling_params.json_schema), sampling_params.grammar_timeout_s)
+        return seq.seq_id
+
+    def _admit(self, seq):
         if getattr(self, 'native_backend', None) is not None:
-            self.native_backend.add_request(self.scheduler, prompt, sampling_params)
-            return
-        seq = Sequence(prompt, sampling_params)
-        self.scheduler.add(seq)
+            self.scheduler.admit(seq)
+        else:
+            self.scheduler.add(seq)
 
     def abort_request(self, seq_ids: list[int]):
+        if getattr(self, 'grammar', None) is not None:
+            self.grammar.abort(seq_ids)
         self.scheduler.abort(seq_ids)
 
     def step(self):
@@ -96,7 +119,14 @@ class LLMEngine:
         if restore_gc:
             gc.disable()
         try:
-            return self._step()
+            grammar = getattr(self, 'grammar', None)
+            if grammar is not None:
+                grammar.pump(self._admit, idle=self.scheduler.is_finished() and self.inflight is None)
+            outputs, num_tokens = self._step()
+            if grammar is not None and grammar.failed:
+                failures, grammar.failed = grammar.failed, []
+                outputs.extend(self._outputs(failures))
+            return outputs, num_tokens
         finally:
             if restore_gc:
                 gc.enable()
@@ -137,6 +167,10 @@ class LLMEngine:
                 release_previous()
             t2 = perf_counter()
             self.scheduler.postprocess(seqs, token_ids, is_prefill)
+            if getattr(self, 'grammar', None) is not None and is_prefill:
+                fork_pairs, self.scheduler.fork_pairs = self.scheduler.fork_pairs, []
+                for parent, child in fork_pairs:
+                    self.grammar.fork(parent, child)
             t3 = perf_counter()
             record = StepRecord(
                 is_prefill=is_prefill,
@@ -166,6 +200,8 @@ class LLMEngine:
     def _outputs(self, finished):
         outputs = []
         for seq in finished:
+            if getattr(self, 'grammar', None) is not None:
+                self.grammar.finish(seq.seq_id)
             self.request_records.append(RequestRecord(
                 seq_id=seq.seq_id,
                 num_prompt_tokens=seq.num_prompt_tokens,
@@ -218,7 +254,9 @@ class LLMEngine:
             num_used_blocks=self.scheduler.block_manager.used_count, **timing))
 
     def is_finished(self):
-        return getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
+        grammar = getattr(self, 'grammar', None)
+        return (getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
+                and (grammar is None or not (grammar.pending or grammar.failed)))
 
     def generate(
         self,

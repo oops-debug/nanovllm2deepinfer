@@ -83,7 +83,9 @@ class GrammarRequests:
         rows = []
         for row, seq in enumerate(seqs):
             state = self.matchers.get(seq.seq_id)
-            if state is None or (is_prefill and seq.num_cached_tokens + seq.num_scheduled_tokens < seq.num_tokens):
+            if state is None or seq.is_finished:
+                continue
+            if is_prefill and seq.num_cached_tokens + seq.num_scheduled_tokens < seq.num_tokens:
                 continue
             compiled, matcher, consumed = state
             tokens = seq.completion_token_ids

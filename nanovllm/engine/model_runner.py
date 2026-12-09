@@ -286,6 +286,9 @@ class ModelRunner:
             return torch.tensor(values, dtype=torch.int64, device='cpu', pin_memory=True).to(
                 logits.device, non_blocking=True)
 
+        grammar = getattr(self, 'grammar', None)
+        if grammar is not None and grammar.matchers:
+            grammar.apply_masks(logits, seqs, is_prefill)
         groups = {}
         for row, seq in enumerate(seqs):
             position = seq.num_cached_tokens + seq.num_scheduled_tokens if is_prefill else seq.num_tokens
