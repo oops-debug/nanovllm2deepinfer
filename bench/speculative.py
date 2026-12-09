@@ -9,7 +9,7 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm import LLM
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
@@ -100,7 +100,7 @@ class Experiment:
     def profile(self, prompts):
         rows = list(range(self.batch))
         first, _, _ = self.prefill(prompts, rows)
-        start = [self.prompt_len] * self.batch
+        start = list(map(len, prompts))
         buckets = tuple(self.batch * width for width in range(1, self.depth + 2))
         samples = []
         for width in range(1, self.depth + 2):
@@ -124,19 +124,27 @@ class Experiment:
             reset_context()
 
     def prefill(self, prompts, rows):
-        ids = self.cache.tensor(prompts)
-        probs, features = self.target(ids.flatten(), rows, [0]*len(rows), [self.prompt_len]*len(rows),
-                                      logits_for_last=True)
+        sizes = list(map(len, prompts))
+        ids = self.cache.tensor([token for prompt in prompts for token in prompt])
+        probs, features = self.target(ids, rows, [0] * len(rows), sizes, logits_for_last=True)
         first = sample(probs, self.generator)
         if self.drafter is None:
             return first, None, None
-        shifted = torch.cat((ids[:, 1:], first[:, None]), dim=1)
-        logits, hidden = self.draft(shifted.flatten(), features, rows, [0]*len(rows), [self.prompt_len]*len(rows))
-        return first, logits[self.prompt_len-1::self.prompt_len].contiguous(), hidden[self.prompt_len-1::self.prompt_len].contiguous()
+        offset = 0
+        ends = []
+        for size in sizes:
+            offset += size
+            ends.append(offset - 1)
+        tails = self.cache.tensor(ends)
+        shifted = ids.roll(-1)
+        shifted.index_copy_(0, tails, first)
+        logits, hidden = self.draft(shifted, features, rows, [0] * len(rows), sizes)
+        return first, logits.index_select(0, tails), hidden.index_select(0, tails)
 
     @torch.inference_mode()
     def run(self, prompts):
         rows = list(range(self.batch))
+        prompt_lengths = list(map(len, prompts))
         committed = [[] for _ in prompts]
         proposed_by_position = [0] * self.depth
         accepted_by_position = [0] * self.depth
@@ -148,6 +156,7 @@ class Experiment:
         histories = [[0.55] * self.depth for _ in prompts]
         lengths_histogram = [0] * (self.depth + 1)
         query_rows = 0
+        drafted_positions = 0
         decode_steps = 0
         while rows:
             rows = [row for row in rows if len(committed[row]) < self.output_len]
@@ -155,7 +164,7 @@ class Experiment:
                 break
             decode_steps += 1
             count = len(rows)
-            starts = [self.prompt_len + len(committed[row]) - 1 for row in rows]
+            starts = [prompt_lengths[row] + len(committed[row]) - 1 for row in rows]
             last = self.cache.tensor([committed[row][-1] for row in rows])
             if self.drafter is None:
                 probs, _ = self.target(last, rows, starts, [1]*count)
@@ -164,23 +173,41 @@ class Experiment:
                 query_rows += count
                 continue
 
+            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
             selected_rows = self.cache.tensor(rows)
             next_logits, next_hidden = logits[selected_rows], hidden[selected_rows]
-            proposed, draft_probs = [], []
-            for depth in range(self.depth):
-                q = greedy_or_probs(next_logits, self.temperature)
-                token = self.drafter.target_token_ids(sample(q, self.generator))
-                proposed.append(token)
-                draft_probs.append(q)
-                if depth + 1 < self.depth:
-                    next_logits, next_hidden = self.draft(token, next_hidden, rows,
-                                                         [start + depth for start in starts], [1]*count)
-            proposal = torch.stack(proposed, dim=1)
-            sizes = [min(self.depth, self.output_len - len(committed[row]) - 1) for row in rows]
             if self.adaptive:
-                budget = choose_budget([histories[row][:limit] for row, limit in zip(rows, sizes)], self.curve)
-                confidence = torch.stack([q.amax(dim=1) for q in draft_probs], dim=1)
-                sizes = allocate_on_device(confidence, budget, limits=self.cache.tensor(sizes)).tolist()
+                history = [histories[row] for row in rows]
+                budget = choose_budget([rates[:limit] for rates, limit in zip(history, sizes)], self.curve)
+                sizes = allocate_on_device(self.cache.tensor(history, torch.float32), budget,
+                                           limits=self.cache.tensor(sizes)).tolist()
+            proposed, draft_probs = [], []
+            active = list(range(count))
+            for depth in range(self.depth):
+                column = torch.zeros(count, dtype=torch.long, device=last.device)
+                probs = torch.zeros((count, logits.shape[-1]), dtype=torch.float32, device=last.device)
+                if self.adaptive:
+                    keep = [i for i, row in enumerate(active) if sizes[row] > depth]
+                    active = [active[i] for i in keep]
+                    if active:
+                        indices = self.cache.tensor(keep)
+                        next_logits, next_hidden = next_logits[indices], next_hidden[indices]
+                if active:
+                    q = greedy_or_probs(next_logits, self.temperature)
+                    token = self.drafter.target_token_ids(sample(q, self.generator))
+                    output_rows = self.cache.tensor(active)
+                    column[output_rows], probs[output_rows] = token, q
+                    advance = [i for i, row in enumerate(active) if not self.adaptive or sizes[row] > depth + 1]
+                    if depth + 1 < self.depth and advance:
+                        indices = self.cache.tensor(advance)
+                        advance_rows = [active[i] for i in advance]
+                        next_logits, next_hidden = self.draft(token[indices], next_hidden[indices],
+                            [rows[i] for i in advance_rows], [starts[i] + depth for i in advance_rows], [1]*len(advance_rows))
+                        active = advance_rows
+                drafted_positions += len(active) if not self.adaptive else sum(size > depth for size in sizes)
+                proposed.append(column)
+                draft_probs.append(probs)
+            proposal = torch.stack(proposed, dim=1)
             for size in sizes:
                 lengths_histogram[size] += 1
             target_tokens = torch.cat((last[:, None], proposal), dim=1)
@@ -233,7 +260,7 @@ class Experiment:
         torch.cuda.synchronize()
         seconds = perf_counter() - start
         return dict(batch=self.batch, depth=self.depth, output_tokens=sum(map(len, committed)), seconds=seconds,
-                    decode_steps=decode_steps, verified_positions=query_rows,
+                    decode_steps=decode_steps, verified_positions=query_rows, drafted_positions=drafted_positions,
                     accepted_by_position=accepted_by_position, proposed_by_position=proposed_by_position,
                     tokens=committed, draft_length_histogram=lengths_histogram)
 

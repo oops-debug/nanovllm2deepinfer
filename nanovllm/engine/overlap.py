@@ -4,6 +4,7 @@ from time import perf_counter
 import torch
 
 from nanovllm.engine.input_buffers import InputBuffer
+from nanovllm.engine.zos_inputs import build_remap
 from nanovllm.utils.context import reset_context
 from nanovllm.utils.sync_guard import forbid_cuda_sync
 
@@ -32,6 +33,8 @@ class OverlapRunner:
                              for buffer in original) for _ in range(2)]
         self.output_buffers = [torch.empty(runner.config.max_num_seqs, dtype=torch.int64,
                                            device='cpu', pin_memory=True) for _ in range(2)]
+        device = runner.input_ids.device.device
+        self.remap = [InputBuffer((runner.config.max_num_seqs,), torch.int64, device) for _ in range(2)]
         self.events = [tuple(torch.cuda.Event(enable_timing=True) for _ in range(3)) for _ in range(2)]
 
     def forward(self, state, previous):
@@ -40,9 +43,14 @@ class OverlapRunner:
         with torch.compiler.set_stance("eager_on_recompile"), forbid_cuda_sync():
             ids, positions, temperatures = runner.prepare_native(
                 state.seqs, False, lookahead=previous is not None, buffers=self.inputs[self.slot])
-            # reserve_overlap guarantees identical order, so the remap is the identity.
             if previous is not None:
-                ids = previous.sampled
+                if state.seqs == previous.seqs:
+                    ids = previous.sampled
+                else:
+                    rows = build_remap((seq.seq_id for seq in previous.seqs), (seq.seq_id for seq in state.seqs))
+                    remap = self.remap[self.slot]
+                    remap.array[:len(rows)] = rows
+                    ids = previous.sampled.index_select(0, remap.upload(len(rows)))
             prepared = perf_counter()
             self.events[self.slot][0].record()
             logits = runner.run_model(ids, positions, False)

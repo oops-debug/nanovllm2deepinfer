@@ -4,7 +4,7 @@ import math
 import pytest
 import torch
 
-from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
 
 
 def test_profiled_budget_agrees_with_small_exhaustive_search():
@@ -34,7 +34,7 @@ def test_device_allocation_keeps_prefixes_and_caps_lengths(device):
 
 
 def test_runtime_curve_cache_matches_signature_and_expires(tmp_path):
-    from bench.draft_budget import load_curve, save_curve
+    from nanovllm.engine.draft_budget import load_curve, save_curve
 
     path = tmp_path / 'runtime.json'
     key = dict(batch=16, device='A100')
@@ -46,3 +46,48 @@ def test_runtime_curve_cache_matches_signature_and_expires(tmp_path):
     assert load_curve(path, dict(batch=32), now=2) is None
     path.write_text('{broken')
     assert load_curve(path, key, now=2) is None
+
+
+def test_speculative_entry_preserves_greedy_tokens_and_invalidates_prefix_cache():
+    import atexit
+    import os
+
+    from nanovllm import LLM, SamplingParams
+
+    model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
+    draft = os.getenv('NANOVLLM_TEST_EAGLE3')
+    if not model or not draft or not torch.cuda.is_available():
+        pytest.skip('requires CUDA, NANOVLLM_TEST_QWEN3_8B and NANOVLLM_TEST_EAGLE3')
+    engine = LLM(model, scheduler_backend='cpp', gpu_memory_utilization=.55, enforce_eager=True)
+    try:
+        engine.model_runner.sampler = lambda logits, temperatures: logits.argmax(dim=-1)
+        prompts = ['Write one sentence about the Pacific Ocean.', 'Count to five.']
+        params = SamplingParams(max_tokens=24, ignore_eos=True)
+        plain = engine.generate(prompts, params, use_tqdm=False)
+        for adaptive in (False, True):
+            result = engine.generate_speculative(prompts, draft, max_tokens=24, temperature=0, adaptive=adaptive)
+            assert [row['token_ids'] for row in result] == [row['token_ids'] for row in plain]
+
+        prompt = [1] * 256 + [2] * 12
+        before = engine.generate([prompt], params, use_tqdm=False)
+        engine.step_records.clear()
+        assert engine.generate([prompt], params, use_tqdm=False) == before
+        assert engine.step_records[0].num_tokens == 12
+        engine.generate_speculative([[3] * 270], draft, max_tokens=4, temperature=0)
+        engine.step_records.clear()
+        assert engine.generate([prompt], params, use_tqdm=False) == before
+        assert engine.step_records[0].num_tokens == len(prompt)
+
+        engine.add_request(prompts[0], params)
+        with pytest.raises(RuntimeError, match='idle single-rank'):
+            engine.generate_speculative(prompts, draft, max_tokens=4)
+    finally:
+        atexit.unregister(engine.exit)
+        engine.exit()
+        torch.cuda.empty_cache()
+
+
+def test_online_adaptive_eagle_replays_mixed_depths():
+    from test_2_8 import check_online_eagle
+
+    check_online_eagle(adaptive=True)

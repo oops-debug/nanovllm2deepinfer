@@ -1,0 +1,229 @@
+from itertools import accumulate
+from statistics import median
+from time import perf_counter
+
+import torch
+from torch.nn import functional as F
+
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
+from nanovllm.layers.verify_triton import verify_compact
+from nanovllm.models.eagle3 import Eagle3
+from nanovllm.utils.context import reset_context, set_context
+
+
+class SpeculativeRunner:
+    def __init__(self, runner, path, depth):
+        self.runner = runner
+        self.depth = depth
+        self.device = torch.device('cuda', runner.rank)
+        self.block_size = runner.block_size
+        self.width = (runner.config.max_model_len + self.block_size - 1) // self.block_size
+        capacity = runner.config.max_num_seqs
+        self.available = list(reversed(range(capacity)))
+        self.states = {}
+        self.history = {}
+        self.curve = None
+        self.draft = Eagle3.load(path, device=self.device)
+        model = runner.model
+        if self.draft.hidden_size != model.lm_head.weight.shape[1]:
+            raise ValueError('draft checkpoint must match the target hidden size')
+        self.draft.set_cache(torch.empty((2, capacity * self.width, self.block_size,
+                                         self.draft.kv_heads, self.draft.head_dim), device=self.device,
+                                        dtype=model.lm_head.weight.dtype))
+        vocab = model.lm_head.weight.shape[0]
+        ids = torch.arange(self.draft.d2t.numel(), device=self.device)
+        target_ids = self.draft.target_token_ids(ids)
+        if bool(((target_ids < 0) | (target_ids >= vocab)).any()):
+            raise ValueError('draft checkpoint has an incompatible vocabulary')
+        self.inverse = torch.full((vocab,), -1, dtype=torch.int32, device=self.device)
+        self.inverse[target_ids] = ids.int()
+        count = len(model.model.layers)
+        self.feature_layers = (2, count // 2, count - 3)
+        self.seed = 0
+        self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
+
+    @torch.inference_mode()
+    def profile_budget(self):
+        cap = self.runner.config.max_num_seqs * (self.depth + 1)
+        buckets = sorted({1, cap, *(2**i for i in range(cap.bit_length()) if 2**i < cap)})
+        samples = []
+        for total in buckets:
+            queries = [self.depth + 1] * (total // (self.depth + 1))
+            if remainder := total % (self.depth + 1):
+                queries.append(remainder)
+            positions = self.context([0] * len(queries), queries)
+            ids = torch.zeros(total, device=self.device, dtype=torch.long)
+            durations = []
+            try:
+                for _ in range(4):
+                    start, end = self.verify_events[:2]
+                    start.record()
+                    hidden, _ = self.runner.model.model(ids, positions, self.feature_layers)
+                    F.linear(hidden, self.runner.model.lm_head.weight)
+                    end.record()
+                    end.synchronize()
+                    durations.append(start.elapsed_time(end) / 1000)
+            finally:
+                reset_context()
+            samples.append(median(durations[1:]))
+        self.curve = RuntimeCurve(tuple(buckets), tuple(samples))
+
+    def plan(self, batch):
+        if self.curve is None:
+            return [self.depth] * len(batch)
+        history = [self.history.get(seq.seq_id, [0.55] * self.depth) for seq in batch]
+        budget = choose_budget(history, self.curve)
+        if budget == 0:
+            return [0] * len(batch)
+        return allocate_on_device(self.tensor(history, torch.float32), budget).tolist()
+
+    def finish(self, seq_ids):
+        self.forget(seq_ids)
+        for seq_id in seq_ids:
+            self.history.pop(seq_id, None)
+
+    def forget(self, seq_ids):
+        for seq_id in seq_ids:
+            state = self.states.pop(seq_id, None)
+            if state is not None:
+                self.available.append(state[0])
+
+    def tensor(self, values, dtype=torch.long):
+        return torch.tensor(values, dtype=dtype, device=self.device)
+
+    def context(self, starts, lengths, tables=None):
+        ends = [a + b for a, b in zip(starts, lengths)]
+        positions = [i for a, b in zip(starts, ends) for i in range(a, b)]
+        slots = [-1] * len(positions)
+        blocks = None
+        if tables is not None:
+            slots = [table[i // self.block_size] * self.block_size + i % self.block_size
+                     for table, start, end in zip(tables, starts, ends) for i in range(start, end)]
+            width = max(map(len, tables))
+            blocks = self.tensor([table + [-1] * (width - len(table)) for table in tables], torch.int32)
+        set_context(True, self.tensor([0, *accumulate(lengths)], torch.int32),
+                    self.tensor([0, *accumulate(ends)], torch.int32), max(lengths), max(ends),
+                    self.tensor(slots, torch.int32), block_tables=blocks)
+        return self.tensor(positions)
+
+    def draft_forward(self, tokens, features, rows, starts, lengths):
+        tables = [list(range(slot * self.width, (slot + 1) * self.width)) for slot in rows]
+        positions = self.context(starts, lengths, tables)
+        try:
+            return self.draft(tokens, positions, features)
+        finally:
+            reset_context()
+
+    def initialize_rows(self, batch):
+        missing = [seq for seq in batch if seq.seq_id not in self.states]
+        if not missing:
+            return
+        if len(missing) > len(self.available):
+            scheduled_ids = {seq.seq_id for seq in batch}
+            self.forget([seq_id for seq_id in self.states if seq_id not in scheduled_ids])
+        prefixes = [seq[:-1] for seq in missing]
+        lengths = list(map(len, prefixes))
+        starts = [0] * len(missing)
+        positions = self.context(starts, lengths)
+        try:
+            _, features = self.runner.model.model(self.tensor([t for p in prefixes for t in p]), positions,
+                                                   self.feature_layers)
+        finally:
+            reset_context()
+        rows = [self.available.pop() for _ in missing]
+        shifted = self.tensor([t for seq, prefix in zip(missing, prefixes) for t in (*prefix[1:], seq.last_token)])
+        logits, hidden = self.draft_forward(shifted, features, rows, starts, lengths)
+        for seq, row, tail in zip(missing, rows, accumulate(lengths)):
+            self.states[seq.seq_id] = row, logits[tail - 1].clone(), hidden[tail - 1].clone()
+
+    @staticmethod
+    def probabilities(logits, temperatures):
+        scaled = logits.float() / temperatures.clamp_min(1e-8)
+        probs = scaled.softmax(dim=-1)
+        greedy = torch.zeros_like(probs).scatter_(-1, logits.argmax(dim=-1, keepdim=True), 1.)
+        return torch.where(temperatures == 0, greedy, probs)
+
+    @torch.inference_mode()
+    def verify(self, batch, depths):
+        started = perf_counter()
+        self.initialize_rows(batch)
+        rows, logits, hidden = zip(*(self.states[s.seq_id] for s in batch))
+        logits, hidden = torch.stack(logits), torch.stack(hidden)
+        starts = [s.num_cached_tokens for s in batch]
+        temps = self.tensor([s.temperature for s in batch], torch.float32)[:, None]
+        proposals, draft_probs = [], []
+        width = max(depths)
+        active = list(range(len(batch)))
+        for step in range(width):
+            keep = [i for i, row in enumerate(active) if depths[row] > step]
+            take = self.tensor(keep)
+            active = [active[i] for i in keep]
+            logits, hidden = logits[take], hidden[take]
+            ids = self.tensor(active)
+            q = self.probabilities(logits, temps[ids])
+            token = self.draft.target_token_ids((q / torch.empty_like(q).exponential_().clamp_min_(1e-20)).argmax(-1))
+            proposals.append(torch.zeros(len(batch), device=self.device, dtype=torch.long).index_copy_(0, ids, token))
+            draft_probs.append(torch.zeros((len(batch), q.shape[1]), device=self.device, dtype=q.dtype).index_copy_(0, ids, q))
+            if step + 1 < width:
+                keep = [i for i, row in enumerate(active) if depths[row] > step + 1]
+                take = self.tensor(keep)
+                active = [active[i] for i in keep]
+                logits, hidden = self.draft_forward(token[take], hidden[take], [rows[i] for i in active],
+                                                    [starts[i] + step for i in active], [1] * len(active))
+        proposal = torch.stack(proposals, dim=1)
+        query = torch.cat((self.tensor([s.last_token for s in batch])[:, None], proposal), dim=1)
+        lengths = [d + 1 for d in depths]
+        flat_rows = self.tensor([i for i, length in enumerate(lengths) for _ in range(length)])
+        flat_cols = self.tensor([i for length in lengths for i in range(length)])
+        positions = self.context(starts, lengths, [s.block_table for s in batch])
+        query_ids = query[flat_rows, flat_cols]
+        begin, forward_end, verify_end = self.verify_events
+        prepared = perf_counter()
+        begin.record()
+        try:
+            hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
+            logits = F.linear(hidden, self.runner.model.lm_head.weight)
+        finally:
+            reset_context()
+        forward_end.record()
+        launched = perf_counter()
+        flat_probs = self.probabilities(logits, temps[flat_rows])
+        probs = torch.empty((len(batch), width + 1, logits.shape[-1]), device=self.device, dtype=torch.float32)
+        probs[flat_rows, flat_cols] = flat_probs
+        self.seed += 1
+        tokens, accepted = verify_compact(probs, torch.stack(draft_probs, dim=1), proposal, self.inverse,
+                                          torch.rand(proposal.shape, device=self.device), self.tensor(depths, torch.int32),
+                                          seed=self.seed)
+        packed = torch.cat((tokens, accepted[:, None]), dim=1)
+        verify_end.record()
+        packed = packed.tolist()
+        self.last_timing = dict(cpu_prepare=prepared-started, cpu_launch=launched-prepared,
+                                cpu_sample_wait=perf_counter()-launched,
+                                gpu_forward=begin.elapsed_time(forward_end)/1000,
+                                gpu_sample=forward_end.elapsed_time(verify_end)/1000)
+        if self.curve is not None:
+            for seq, depth, row in zip(batch, depths, packed):
+                accepted = row[-1]
+                rates = self.history.setdefault(seq.seq_id, [0.55] * self.depth)
+                for position in range(min(depth, accepted + 1)):
+                    rates[position] = 0.85 * rates[position] + 0.15 * (position < accepted)
+        return [row[:row[-1] + 1] for row in packed], features, lengths
+
+    @torch.inference_mode()
+    def refresh(self, batch, tokens, features, lengths):
+        rows, starts, sizes, inputs, indices = [], [], [], [], []
+        offset = 0
+        live_ids = []
+        for seq, result, length in zip(batch, tokens, lengths):
+            if not seq.is_finished:
+                rows.append(self.states[seq.seq_id][0])
+                starts.append(seq.num_cached_tokens - len(result))
+                sizes.append(len(result))
+                inputs.extend(result)
+                indices.extend(range(offset, offset + len(result)))
+                live_ids.append(seq.seq_id)
+            offset += length
+        if rows:
+            logits, hidden = self.draft_forward(self.tensor(inputs), features[self.tensor(indices)], rows, starts, sizes)
+            for seq_id, slot, tail in zip(live_ids, rows, accumulate(sizes)):
+                self.states[seq_id] = slot, logits[tail - 1].clone(), hidden[tail - 1].clone()
