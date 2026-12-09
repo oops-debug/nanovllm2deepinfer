@@ -5,6 +5,8 @@ from math import lcm
 
 import torch
 
+from nanovllm.engine.v41_sharing import Sharing
+
 
 def align(size, alignment):
     return (size + alignment - 1) // alignment * alignment
@@ -65,15 +67,14 @@ def plan_cache(text, *, layers=None, tokens_per_page=128, rollback=6):
     consumer = ratios.index(1) if 1 in ratios else count
     page_offset = 0
     result = []
-    main_sources = text['kv_source_layer_ids']
-    index_sources = text.get('index_k_source_layer_ids', main_sources)
+    sharing = Sharing.from_config(text, count)
     for i, ratio in enumerate(ratios):
         start = page_offset
         index = main = compressor = None
         if ratio:
             rows = tokens_per_page // ratio
-            index_owner = max((j for j in index_sources if j <= i), default=i)
-            main_owner = max((j for j in main_sources if j <= i), default=i)
+            index_owner = sharing.index_k[i]
+            main_owner = sharing.main[i]
             if index_owner == i:
                 index = Region(page_offset, rows, index_width)
                 page_offset += align(rows * index_width, 32)
