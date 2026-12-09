@@ -21,17 +21,26 @@ public:
 
     BlockManager blocks;
     Batch finished;
+    std::vector<std::pair<SeqId, SeqId>> fork_pairs;
     std::vector<SeqId> preempted;
     std::vector<std::pair<int, int>> clone_pairs;
     std::int64_t recomputed_tokens = 0;
 
+    Seq create(std::vector<Token> tokens, SamplingScalars sampling) {
+        return std::make_shared<Sequence>(next_id_++, block_size_, std::move(tokens), sampling);
+    }
+
     Seq add(std::vector<Token> tokens, SamplingScalars sampling) {
-        auto seq = std::make_shared<Sequence>(next_id_++, block_size_, std::move(tokens), sampling);
+        auto seq = create(std::move(tokens), sampling);
+        admit(seq);
+        return seq;
+    }
+
+    void admit(const Seq& seq) {
         if (seq->num_prompt_tokens > max_model_len_ - 1) {
             seq->status = SequenceStatus::ignored;
         }
         waiting_.push_back(seq);
-        return seq;
     }
 
     bool is_finished() const { return waiting_.empty() && running_.empty() && prompted_.empty(); }
@@ -233,6 +242,9 @@ private:
         sampling.seed += ++fork_seed_offset_;
         std::vector<Token> prompt(parent.tokens.begin(), parent.tokens.begin() + parent.num_prompt_tokens);
         auto child = std::make_shared<Sequence>(next_id_++, block_size_, std::move(prompt), sampling);
+        if (sampling.structured) {
+            fork_pairs.emplace_back(parent.id, child->id);
+        }
         child->arrival_time = parent.arrival_time;
         child->block_table = parent.block_table;
         child->num_cached_tokens = std::min(parent.num_cached_tokens, child->num_tokens - 1);
@@ -264,7 +276,7 @@ private:
         recomputed_tokens += seq->num_tokens;
         ++seq->num_preemptions;
         blocks.deallocate(*seq);
-        if (stop_preempted_) {
+        if (stop_preempted_ || seq->sampling.structured) {
             seq->status = SequenceStatus::preempted;
             finished.push_back(seq);
         } else {

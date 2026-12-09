@@ -12,9 +12,9 @@ PYBIND11_MODULE(_scheduler_native, m) {
           py::arg("positions"), py::arg("slots"), py::arg("lengths"), py::arg("tables"),
           py::arg("temperatures"), py::arg("lookahead") = false);
     py::class_<SamplingScalars>(m, "SamplingScalars")
-        .def(py::init<double, int, bool, int, std::uint64_t, int>(), py::arg("temperature"),
+        .def(py::init<double, int, bool, int, std::uint64_t, int, bool>(), py::arg("temperature"),
              py::arg("max_tokens"), py::arg("ignore_eos"), py::arg("n"),
-             py::arg("seed") = 0, py::arg("first_n_token_no_eos") = 0);
+             py::arg("seed") = 0, py::arg("first_n_token_no_eos") = 0, py::arg("structured") = false);
 
     py::class_<Sequence, Seq>(m, "Sequence")
         .def_property_readonly("seq_id", [](const Sequence& seq) { return seq.id; })
@@ -92,6 +92,9 @@ PYBIND11_MODULE(_scheduler_native, m) {
     py::class_<Scheduler>(m, "Scheduler")
         .def(py::init<int, int, int, Token, int, int, int, double, bool>())
         .def("add", &Scheduler::add)
+        .def("create", &Scheduler::create)
+        .def("admit", &Scheduler::admit)
+        .def_readwrite("fork_pairs", &Scheduler::fork_pairs)
         .def("abort", &Scheduler::abort)
         .def("is_finished", &Scheduler::is_finished)
         .def("schedule", &Scheduler::schedule, py::call_guard<py::gil_scoped_release>())
