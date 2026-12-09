@@ -55,6 +55,7 @@ def main():
     parser.add_argument('--bf16-reference', type=Path)
     parser.add_argument('--json', type=Path, required=True)
     parser.add_argument('--skip-pressure', action='store_true')
+    parser.add_argument('--gpu-memory-utilization', type=float, default=.46)
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     text = ('The history of astronomy spans thousands of years. Ancient observers mapped the seasons by tracking bright stars. '
@@ -74,14 +75,18 @@ def main():
     engine = LLM(args.model, enforce_eager=True, mla_cache='expanded' if args.mode == 'expanded' else 'latent',
                  moe_backend='loop' if args.mode in ('expanded', 'latent') else 'grouped',
                  fp8_attn=args.mode in ('fp8-attn', 'fp8'), fp8_mlp=args.mode in ('fp8-mlp', 'fp8'),
-                 gpu_memory_utilization=.46, max_model_len=1024, max_num_batched_tokens=4096, max_num_seqs=64)
-    cache = engine.model_runner.kv_cache
+                 gpu_memory_utilization=args.gpu_memory_utilization, max_model_len=1024, max_num_batched_tokens=4096, max_num_seqs=64)
+    runner = engine.model_runner
+    model_bytes = sum(t.nbytes for t in runner.model.state_dict().values())
+    cache = runner.kv_cache
     block_count, page_tokens = cache.shape[2:4]
     full, decode = score_engine(engine, ids, 255)
     ref = torch.load(args.reference, weights_only=True)
     report = dict(mode=args.mode, gpu=torch.cuda.get_device_name(), pages=block_count,
                   bytes_per_token=cache.nbytes // (block_count * page_tokens), capacity_tokens=block_count * page_tokens,
-                  hf=compare(ref, full), self_consistency=compare(full, decode), greedy=full[-16:].argmax(-1).tolist())
+                  model_bytes=model_bytes, gpu_memory_utilization=args.gpu_memory_utilization,
+                  hf=compare(ref, full), self_consistency=compare(full[255:], decode[255:]),
+                  greedy=full[-16:].argmax(-1).tolist())
     if args.bf16_reference:
         if args.mode == 'grouped':
             torch.save(full, args.bf16_reference)
@@ -90,6 +95,9 @@ def main():
     if not args.skip_pressure:
         # Fixed burst, shared options. The expanded layout can fit the prompt set but not all continuations.
         requests = [Request(480 + i % 4 * 8, 64, temperature=0.) for i in range(32)]
+        drive(engine, [Request(480, 4, temperature=0.)], seed=30)
+        engine.step_records.clear()
+        engine.request_records.clear()
         start = perf_counter()
         drive(engine, requests, seed=31)
         report['pressure'] = dict(steps=summarize_steps(engine.step_records),
