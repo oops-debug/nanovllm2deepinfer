@@ -92,13 +92,38 @@ class GrammarRequests:
                 continue
             if is_prefill and seq.num_cached_tokens + seq.num_scheduled_tokens < seq.num_tokens:
                 continue
-            compiled, matcher, consumed = state
-            tokens = seq.completion_token_ids
-            for token in tokens[consumed:]:
-                if not matcher.accept_token(token):
-                    raise RuntimeError(f'grammar rejected a previously sampled token for request {seq.seq_id}')
-            self.matchers[seq.seq_id] = (compiled, matcher, len(tokens))
-            rows.append((row, matcher))
+            rows.append((row, self.advance_committed(seq, state)))
+        self._apply_rows(logits, rows)
+
+    def advance_committed(self, seq, state):
+        compiled, matcher, consumed = state
+        tokens = seq.completion_token_ids
+        for token in tokens[consumed:]:
+            if not matcher.accept_token(token):
+                raise RuntimeError(f'grammar rejected a committed token for request {seq.seq_id}')
+        self.matchers[seq.seq_id] = (compiled, matcher, len(tokens))
+        return matcher
+
+    @torch.inference_mode()
+    def apply_speculative_masks(self, logits, seqs, proposals, depths):
+        if not self.matchers:
+            return
+        proposed = proposals.tolist()
+        rows = []
+        offset = 0
+        for seq, tokens, depth in zip(seqs, proposed, depths):
+            state = self.matchers.get(seq.seq_id)
+            if state is not None:
+                trial = self.advance_committed(seq, state).fork()
+                rows.append((offset, trial.fork()))
+                for i, token in enumerate(tokens[:depth], start=1):
+                    if not trial.accept_token(token) or trial.is_terminated():
+                        break
+                    rows.append((offset + i, trial.fork()))
+            offset += depth + 1
+        self._apply_rows(logits, rows)
+
+    def _apply_rows(self, logits, rows):
         if not rows:
             return
         masks = self.xgr.allocate_token_bitmask(len(rows), self.vocab_size).pin_memory()

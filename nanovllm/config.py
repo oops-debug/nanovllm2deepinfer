@@ -25,6 +25,9 @@ class Config:
     batch_invariant: bool = False
     sampler_force_topk: int = 0
     sampler_top_p: float = 1.0
+    draft_model: str | None = None
+    speculative_depth: int = 3
+    speculative_adaptive: bool = False
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
@@ -36,6 +39,13 @@ class Config:
             raise ValueError('invalid sampler top-K or top-p')
         if self.sampler_top_p < 1 and not self.sampler_force_topk:
             raise ValueError('nucleus sampling requires sampler_force_topk')
+        if self.speculative_adaptive and self.draft_model is None:
+            raise ValueError('adaptive speculation requires a draft model')
+        if self.draft_model is not None:
+            if self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1 or self.zero_overhead_scheduling:
+                raise ValueError('speculative decoding currently requires synchronous C++ scheduling and TP=1')
+            if not 1 <= self.speculative_depth <= 32:
+                raise ValueError('speculative_depth must be in [1, 32]')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

@@ -17,7 +17,7 @@ def _accepted_prefix(target, draft, proposals, target_to_draft, uniforms, length
     draft_p = tl.load(draft + (row * DEPTH + step) * DRAFT_VOCAB + draft_id,
                       active & (draft_id >= 0), other=0.)
     random = tl.load(uniforms + row * DEPTH + step, active, other=0.)
-    reject = active & ((draft_p <= 0.) | (random * draft_p > target_p))
+    reject = active & ((draft_p <= 0.) | (target_p <= 0.) | (random * draft_p > target_p))
     first = tl.min(tl.where(reject, step, DEPTH), axis=0)
     tl.store(accepted + row, tl.minimum(first, limit))
 

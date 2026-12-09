@@ -59,3 +59,124 @@ def test_compact_triton_matches_pytorch_on_rejection_and_full_accept():
     result = verify_compact(p, q, proposals, inverse, uniforms, lengths, noise=noise)
     torch.testing.assert_close(result[0], expected[0])
     torch.testing.assert_close(result[1], expected[1], check_dtype=False)
+
+
+@pytest.mark.parametrize('verified,expected,remaining', [([21], [20, 21], 1), ([21, 99, 42], [20, 21, 99], 2)])
+def test_speculative_commit_reclaims_unwritten_pages(verified, expected, remaining):
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config(num_kvcache_blocks=3))
+    seq = scheduler.add([1, 2, 3], native.SamplingScalars(1.0, 8, False, 1))
+    batch, prefill = scheduler.schedule()
+    assert prefill
+    scheduler.postprocess(batch, [20], True)
+    batch, prefill = scheduler.schedule()
+    assert not prefill and scheduler.block_manager.used_count == 1
+    assert scheduler.reserve_speculative(batch, [10]) == [6]
+    assert scheduler.block_manager.used_count == 3
+    assert scheduler.commit_speculative(batch, [verified]) == len(expected) - 1
+    assert seq.completion_token_ids == expected
+    assert seq.num_cached_tokens == seq.num_tokens - 1
+    assert scheduler.block_manager.used_count == remaining
+    if 99 in expected:
+        assert seq.finish_reason == 'stop'
+    else:
+        next_batch, prefill = scheduler.schedule()
+        assert next_batch == [seq] and not prefill
+        assert scheduler.block_manager.used_count == 2
+
+
+def test_speculative_depth_falls_back_under_kv_pressure():
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config(num_kvcache_blocks=2, max_num_batched_tokens=6))
+    for token in (1, 2):
+        scheduler.add([token] * 3, native.SamplingScalars(1.0, 8, True, 1))
+    batch, prefill = scheduler.schedule()
+    assert prefill
+    scheduler.postprocess(batch, [10, 20], True)
+    batch, prefill = scheduler.schedule()
+    assert not prefill
+    assert scheduler.reserve_speculative(batch, [3, 3]) == [0, 0]
+    assert scheduler.commit_speculative(batch, [[11], [21]]) == 2
+    assert scheduler.block_manager.used_count == 2
+
+
+def test_online_eagle_matches_greedy_and_releases_pages():
+    check_online_eagle(adaptive=False)
+
+
+def check_online_eagle(adaptive):
+    import os
+    import subprocess
+    import sys
+
+    model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
+    draft = os.getenv('NANOVLLM_TEST_EAGLE3')
+    if not model or not draft or not torch.cuda.is_available():
+        pytest.skip('requires CUDA and Qwen3-8B / EAGLE-3 checkpoints')
+    script = '''
+import atexit
+import gc
+import sys
+import torch
+from nanovllm import LLM, SamplingParams
+
+model, draft, adaptive = sys.argv[1:]
+adaptive = adaptive == 'True'
+prompts = ['Write one sentence about the Pacific Ocean.', 'Count to five.', [1]*246 + [2]*9]
+params = SamplingParams(temperature=1e-8, max_tokens=24, ignore_eos=True)
+results = []
+for checkpoint in (None, draft):
+    engine = LLM(model, scheduler_backend='cpp', draft_model=checkpoint, max_num_seqs=8,
+                 gpu_memory_utilization=.55, max_model_len=512, max_num_batched_tokens=1024,
+                 enforce_eager=True, speculative_adaptive=adaptive and checkpoint is not None)
+    try:
+        engine.model_runner.sampler = lambda logits, temps: logits.argmax(-1)
+        planned = []
+        if adaptive and checkpoint:
+            from nanovllm.engine.draft_budget import RuntimeCurve
+
+            runner = engine.model_runner.speculative
+            assert runner.curve is not None
+            # Guarantee a mixed-depth step independently of hardware timing noise.
+            runner.curve = RuntimeCurve(tuple(range(1, 33)), tuple(1.0 if n <= 5 else 10.0 for n in range(1, 33)))
+            original_plan = runner.plan
+
+            def track_plan(batch):
+                result = original_plan(batch)
+                planned.append(result)
+                return result
+
+            runner.plan = track_plan
+        for i, prompt in enumerate(prompts):
+            if i == 2:
+                for _ in range(3):
+                    engine.step()
+            engine.add_request(prompt, params)
+        completed = {}
+        while not engine.is_finished():
+            outputs, _ = engine.step()
+            completed.update((row.seq_id, row.token_ids.copy()) for row in outputs)
+        assert len(completed) == 3
+        results.append([completed[i] for i in sorted(completed)])
+        assert engine.scheduler.block_manager.used_count == 0
+        if checkpoint:
+            assert sum(row.num_accepted for row in engine.step_records) > 0
+            assert not engine.model_runner.speculative.states
+            assert len(engine.model_runner.speculative.available) == 8
+            if adaptive:
+                assert any(len(set(depths)) > 1 for depths in planned), planned
+                assert not engine.model_runner.speculative.history
+    finally:
+        atexit.unregister(engine.exit)
+        engine.exit()
+        if adaptive and checkpoint:
+            del runner, original_plan, track_plan
+        del engine
+        gc.collect()
+        torch.cuda.empty_cache()
+assert results[0] == results[1]
+assert all(len(row) == 24 for row in results[1])
+'''
+    subprocess.run([sys.executable, '-c', script, model, draft, str(adaptive)], check=True, timeout=240)

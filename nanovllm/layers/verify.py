@@ -27,7 +27,7 @@ def verify_draft(target, draft, proposed, uniforms, *, generator=None, lengths=N
         # A zero-mass proposal can never have been drawn from q.
         proposal_p = p[:, :depth].gather(-1, proposed[..., None]).squeeze(-1)
         proposal_q = q.gather(-1, proposed[..., None]).squeeze(-1)
-        rejected = (step < lengths[:, None]) & ((uniforms * proposal_q > proposal_p) | (proposal_q <= 0))
+        rejected = (step < lengths[:, None]) & ((uniforms * proposal_q > proposal_p) | (proposal_q <= 0) | (proposal_p <= 0))
         first_rejection = torch.where(rejected, step, depth).amin(dim=1)
         accepted = torch.minimum(first_rejection, lengths)
         rejected_here = first_rejection < lengths

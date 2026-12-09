@@ -34,6 +34,8 @@ public:
     int free_count() const { return static_cast<int>(free_.size()); }
     int used_count() const { return num_blocks() - free_count(); }
 
+    void clear_prefix_cache() { hash_to_id_.clear(); }
+
     std::pair<AllocStatus, int> can_allocate(const Sequence& seq) const {
         if (seq.num_blocks() >= num_blocks()) {
             return {AllocStatus::never, 0};
