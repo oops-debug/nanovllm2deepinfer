@@ -3,6 +3,7 @@
 import torch
 import triton
 import triton.language as tl
+from triton.language.extra.cuda import libdevice
 from torch import nn
 from torch.nn import functional as F
 
@@ -37,8 +38,12 @@ def round_activation_kernel(X, Y, WIDTH: tl.constexpr):
     x = tl.load(X + idx, col < WIDTH, 0).to(tl.float32)
     peak = tl.max(tl.abs(x), 0)
     scale = tl.where(peak > 0, peak / 448., 1.)
-    q = tl.minimum(tl.maximum(x / scale, -448.), 448.).to(tl.float8e4nv)
-    tl.store(Y + idx, q.to(tl.float32) * scale, col < WIDTH)
+    normalized = tl.div_rn(x, scale)
+    # E4M3 has three fraction bits and a minimum subnormal spacing of 2^-9.
+    exponent = ((tl.abs(normalized).to(tl.int32, bitcast=True) >> 23) & 255) - 127
+    quantum = tl.exp2(tl.maximum(exponent - 3, -9).to(tl.float32))
+    q = libdevice.rint(normalized / quantum) * quantum
+    tl.store(Y + idx, q * scale, col < WIDTH)
 
 
 def round_activation(x):

@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from nanovllm.layers.fp8 import FP8Linear, quantize_weight, round_activation
+from nanovllm.layers.fp8 import FP8Linear, quantize_activation, quantize_weight, round_activation
 from nanovllm.layers.grouped_moe import GroupedExperts
 from nanovllm.models.deepseek_v2 import MLP
 
@@ -30,7 +30,10 @@ def test_block_fp8_ampere_correctness_and_storage():
     rel = ((reconstructed.float() - linear.weight.float()).norm() / linear.weight.float().norm()).item()
     assert rel < .04 and scales[0, 0] == 1
     fp8 = FP8Linear(linear)
-    expected = F.linear(round_activation(x), reconstructed)
+    qx, sx = quantize_activation(x)
+    x_rounded = (qx.float() * sx).flatten(-2)[..., :x.size(-1)].bfloat16()
+    torch.testing.assert_close(round_activation(x), x_rounded, rtol=0, atol=0)
+    expected = F.linear(x_rounded, reconstructed)
     actual = fp8(x)
     torch.testing.assert_close(actual, expected, atol=.004, rtol=.016)
     assert actual[0].count_nonzero() == 0
