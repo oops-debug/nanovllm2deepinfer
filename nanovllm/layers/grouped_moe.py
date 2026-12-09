@@ -8,9 +8,18 @@ from torch.nn import functional as F
 
 
 @triton.jit
-def grouped_nt(X, W, Y, Starts, Tiles, N: tl.constexpr, K: tl.constexpr,
+def decode_e4m3(bits):
+    exponent = ((bits >> 3) & 15).to(tl.int32)
+    fraction = (bits & 7).to(tl.float32) * 0.125
+    magnitude = tl.where(exponent == 0, fraction * 0.015625,
+                         (1. + fraction) * tl.exp2(exponent.to(tl.float32) - 7.))
+    return tl.where(bits & 128 != 0, -magnitude, magnitude)
+
+
+@triton.jit
+def grouped_nt(X, W, Y, Starts, Tiles, Scales, N: tl.constexpr, K: tl.constexpr,
                M: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr,
-               EXPERTS: tl.constexpr, EXPERT_TILE: tl.constexpr):
+               EXPERTS: tl.constexpr, EXPERT_TILE: tl.constexpr, FP8: tl.constexpr):
     tile, col = tl.program_id(0), tl.program_id(1)
     if tile < tl.load(Tiles + EXPERTS):
         expert_ids = tl.arange(0, EXPERT_TILE)
@@ -26,6 +35,12 @@ def grouped_nt(X, W, Y, Starts, Tiles, N: tl.constexpr, K: tl.constexpr,
             k = step * BK + depth
             a = tl.load(X + rows[:, None] * K + k[None, :], (rows[:, None] < hi) & (k[None, :] < K), 0)
             b = tl.load(W + (expert * N + cols[None, :]) * K + k[:, None], (cols[None, :] < N) & (k[:, None] < K), 0)
+            if FP8:
+                tile_n = cols // 128
+                tile_k = k // 128
+                scale_index = (expert * tl.cdiv(N, 128) + tile_n[None, :]) * tl.cdiv(K, 128) + tile_k[:, None]
+                scale = tl.load(Scales + scale_index, (cols[None, :] < N) & (k[:, None] < K), 0.)
+                b = (decode_e4m3(b) * scale).to(a.dtype)
             accum = tl.dot(a, b, accum)
         tl.store(Y + rows[:, None] * N + cols[None, :], accum, (rows[:, None] < hi) & (cols[None, :] < N))
 
@@ -35,13 +50,13 @@ def expert_tiles(starts):
     return F.pad(blocks.cumsum(0, dtype=torch.int32), (1, 0))
 
 
-def grouped_linear(x, w, starts, tiles):
+def grouped_linear(x, w, starts, tiles, scales=None):
     experts, out, width = w.shape
     y = torch.empty((x.size(0), out), device=x.device, dtype=x.dtype)
     # A partial tile can waste at most 15 rows per nonempty expert.
     max_tiles = (x.size(0) + 15 * min(x.size(0), experts)) // 16
     grouped_nt[(max_tiles, triton.cdiv(out, 64))](
-        x, w, y, starts, tiles, out, width, 16, 64, 32, experts, triton.next_power_of_2(experts),
+        x, w, y, starts, tiles, scales, out, width, 16, 64, 32, experts, triton.next_power_of_2(experts), scales is not None,
     )
     return y
 
@@ -61,6 +76,22 @@ class GroupedExperts(nn.Module):
                 self.up[i, inter:].copy_(expert.up_proj.weight)
                 self.down[i].copy_(expert.down_proj.weight)
 
+    def quantize(self):
+        from nanovllm.layers.fp8 import quantize_weight
+
+        for name in ('up', 'down'):
+            original = getattr(self, name)
+            values = torch.empty_like(original, dtype=torch.uint8)
+            scale_list = []
+            # Bound startup workspace to a single expert.
+            for dst, matrix in zip(values, original, strict=True):
+                q, scale = quantize_weight(matrix)
+                dst.copy_(q)
+                scale_list.append(scale)
+            delattr(self, name)
+            self.register_buffer(name, values)
+            self.register_buffer(name + '_scales', torch.stack(scale_list))
+
     def forward(self, x, weights, indices):
         order = indices.flatten().argsort(stable=True)
         sorted_experts = indices.flatten()[order]
@@ -69,8 +100,16 @@ class GroupedExperts(nn.Module):
         starts = torch.searchsorted(sorted_experts, boundaries, out_int32=True)
         tiles = expert_tiles(starts)
         packed = x[order // indices.size(1)]
-        gate, up = grouped_linear(packed, self.up, starts, tiles).chunk(2, -1)
-        expert_out = grouped_linear(F.silu(gate) * up, self.down, starts, tiles)
+        up_scales = getattr(self, 'up_scales', None)
+        if up_scales is not None:
+            from nanovllm.layers.fp8 import round_activation
+
+            packed = round_activation(packed)
+        gate, up = grouped_linear(packed, self.up, starts, tiles, up_scales).chunk(2, -1)
+        hidden = F.silu(gate) * up
+        if up_scales is not None:
+            hidden = round_activation(hidden)
+        expert_out = grouped_linear(hidden, self.down, starts, tiles, getattr(self, 'down_scales', None))
         routed = torch.empty_like(expert_out)
         routed[order] = expert_out
         return (routed.view(*indices.shape, x.size(-1)).float() * weights[..., None]).sum(1).to(x.dtype)

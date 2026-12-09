@@ -39,6 +39,7 @@ class ModelRunner:
         load_model(self.model, config.model)
         if hf_config.model_type == 'deepseek_v2':
             self.model.configure_experts(config.moe_backend)
+            self.model.configure_fp8(config.fp8_attn, config.fp8_mlp)
         if config.batch_invariant:
             from nanovllm.layers.attention import Attention
             from nanovllm.layers.embed_head import ParallelLMHead

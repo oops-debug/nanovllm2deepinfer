@@ -1,0 +1,45 @@
+"""E4M3 storage with FP32 scales and BF16 Tensor Core compute on Ampere."""
+
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from nanovllm.layers.grouped_moe import expert_tiles, grouped_linear
+
+
+@torch.no_grad()
+def quantize_weight(w):
+    """Scale one 128x128 block at a time. Preserve the original weight shape."""
+    n, k = w.shape[-2:]
+    pn, pk = (-n % 128), (-k % 128)
+    blocks = F.pad(w, (0, pk, 0, pn)).float().unflatten(-2, (-1, 128)).unflatten(-1, (-1, 128))
+    peak = blocks.abs().amax(dim=(-3, -1), keepdim=True)
+    scale = torch.where(peak > 0, peak / 448, 1.)
+    values = (blocks / scale).clamp(-448, 448).to(torch.float8_e4m3fn).view(torch.uint8)
+    values = values.flatten(-2).flatten(-3, -2)[..., :n, :k].contiguous()
+    return values, scale.squeeze(-1).squeeze(-2).contiguous()
+
+
+def quantize_activation(x):
+    blocks = F.pad(x, (0, -x.size(-1) % 128)).float().unflatten(-1, (-1, 128))
+    peak = blocks.abs().amax(-1, keepdim=True)
+    scale = torch.where(peak > 0, peak / 448, 1.)
+    return (blocks / scale).clamp(-448, 448).to(torch.float8_e4m3fn), scale
+
+
+def round_activation(x):
+    values, scale = quantize_activation(x)
+    return (values.float() * scale).flatten(-2)[..., :x.size(-1)].to(x.dtype).contiguous()
+
+
+class FP8Linear(nn.Module):
+    def __init__(self, linear):
+        super().__init__()
+        values, scale = quantize_weight(linear.weight.unsqueeze(0))
+        self.register_buffer('values', values)
+        self.register_buffer('scales', scale)
+
+    def forward(self, x):
+        flat = round_activation(x.flatten(0, -2))
+        starts = torch.tensor([0, flat.size(0)], device=x.device, dtype=torch.int32)
+        return grouped_linear(flat, self.values, starts, expert_tiles(starts), self.scales).reshape(*x.shape[:-1], -1)

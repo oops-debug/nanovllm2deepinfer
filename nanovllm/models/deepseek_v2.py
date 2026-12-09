@@ -221,6 +221,24 @@ class V2ForCausalLM(nn.Module):
                     layer.mlp.grouped = GroupedExperts(layer.mlp.experts)
                     del layer.mlp.experts
 
+    def configure_fp8(self, attention, mlp):
+        if attention or mlp:
+            from nanovllm.layers.fp8 import FP8Linear
+
+        for layer in self.model.layers:
+            if attention:
+                for name in ('q_proj', 'o_proj'):
+                    setattr(layer.self_attn, name, FP8Linear(getattr(layer.self_attn, name)))
+            if mlp:
+                linear_mlp = layer.mlp
+                if isinstance(layer.mlp, MoE):
+                    if not hasattr(layer.mlp, 'grouped'):
+                        raise ValueError('FP8 experts require the grouped backend')
+                    layer.mlp.grouped.quantize()
+                    linear_mlp = layer.mlp.shared_experts
+                for name in ('gate_proj', 'up_proj', 'down_proj'):
+                    setattr(linear_mlp, name, FP8Linear(getattr(linear_mlp, name)))
+
     def forward(self, input_ids, positions):
         return self.model(input_ids, positions)
 
