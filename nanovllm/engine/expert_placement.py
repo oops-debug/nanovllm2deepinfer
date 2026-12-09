@@ -42,3 +42,26 @@ def place_experts(counts, physical_experts, local_experts):
             peaks = peaks.maximum(loads[layer_ids, rank])
         physical = placement
     return physical, copies
+
+
+def physical_routes(indices, replicas, offsets):
+    """Round-robin logical routes across replicas with a per-rank occurrence offset."""
+    flat = indices.flatten()
+    order = flat.argsort(stable=True)
+    logical = flat[order]
+    boundaries = torch.searchsorted(logical, torch.arange(len(replicas), device=flat.device))
+    ordinals = torch.arange(len(flat), device=flat.device) - boundaries[logical] + offsets[logical]
+    selected = replicas[logical, ordinals % (replicas[logical] >= 0).sum(-1)]
+    physical = torch.empty_like(flat)
+    physical[order] = selected
+    return physical.view_as(indices)
+
+
+def replica_slots(placement, logical_experts, device):
+    slots = [[] for _ in range(logical_experts)]
+    for physical, logical in enumerate(placement):
+        slots[logical].append(physical)
+    if any(not row for row in slots):
+        raise ValueError('every logical expert needs a physical slot')
+    width = max(map(len, slots))
+    return torch.tensor([row + [-1] * (width - len(row)) for row in slots], device=device)
