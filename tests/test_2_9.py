@@ -46,3 +46,42 @@ def test_runtime_curve_cache_matches_signature_and_expires(tmp_path):
     assert load_curve(path, dict(batch=32), now=2) is None
     path.write_text('{broken')
     assert load_curve(path, key, now=2) is None
+
+
+def test_speculative_entry_preserves_greedy_tokens_and_invalidates_prefix_cache():
+    import atexit
+    import os
+
+    from nanovllm import LLM, SamplingParams
+
+    model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
+    draft = os.getenv('NANOVLLM_TEST_EAGLE3')
+    if not model or not draft or not torch.cuda.is_available():
+        pytest.skip('requires CUDA, NANOVLLM_TEST_QWEN3_8B and NANOVLLM_TEST_EAGLE3')
+    engine = LLM(model, scheduler_backend='cpp', gpu_memory_utilization=.55, enforce_eager=True)
+    try:
+        engine.model_runner.sampler = lambda logits, temperatures: logits.argmax(dim=-1)
+        prompts = ['Write one sentence about the Pacific Ocean.', 'Count to five.']
+        params = SamplingParams(max_tokens=24, ignore_eos=True)
+        plain = engine.generate(prompts, params, use_tqdm=False)
+        for adaptive in (False, True):
+            result = engine.generate_speculative(prompts, draft, max_tokens=24, temperature=0, adaptive=adaptive)
+            assert [row['token_ids'] for row in result] == [row['token_ids'] for row in plain]
+
+        prompt = [1] * 256 + [2] * 12
+        before = engine.generate([prompt], params, use_tqdm=False)
+        engine.step_records.clear()
+        assert engine.generate([prompt], params, use_tqdm=False) == before
+        assert engine.step_records[0].num_tokens == 12
+        engine.generate_speculative([[3] * 270], draft, max_tokens=4, temperature=0)
+        engine.step_records.clear()
+        assert engine.generate([prompt], params, use_tqdm=False) == before
+        assert engine.step_records[0].num_tokens == len(prompt)
+
+        engine.add_request(prompts[0], params)
+        with pytest.raises(RuntimeError, match='idle single-rank'):
+            engine.generate_speculative(prompts, draft, max_tokens=4)
+    finally:
+        atexit.unregister(engine.exit)
+        engine.exit()
+        torch.cuda.empty_cache()
