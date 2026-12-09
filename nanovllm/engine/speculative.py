@@ -187,6 +187,9 @@ class SpeculativeRunner:
             reset_context()
         forward_end.record()
         launched = perf_counter()
+        grammar = getattr(self.runner, 'grammar', None)
+        if grammar is not None:
+            grammar.apply_speculative_masks(logits, batch, proposal, depths)
         flat_probs = self.probabilities(logits, temps[flat_rows])
         probs = torch.empty((len(batch), width + 1, logits.shape[-1]), device=self.device, dtype=torch.float32)
         probs[flat_rows, flat_cols] = flat_probs
