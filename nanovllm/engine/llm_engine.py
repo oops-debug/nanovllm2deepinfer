@@ -127,9 +127,10 @@ class LLMEngine:
         speculative = getattr(self.model_runner, 'speculative', None)
         depths = []
         if speculative is not None:
-            speculative.forget([*preempted, *(seq.seq_id for seq in finished)])
+            speculative.forget(preempted)
+            speculative.finish([seq.seq_id for seq in finished])
             if seqs and not is_prefill:
-                depths = self.scheduler.reserve_speculative(seqs, [speculative.depth] * len(seqs))
+                depths = self.scheduler.reserve_speculative(seqs, speculative.plan(seqs))
                 t1 = perf_counter()
                 if any(depths):
                     return self._speculative_step(seqs, depths, t0, t1, finished, preempted, recomputed_tokens)

@@ -1,9 +1,11 @@
 from itertools import accumulate
+from statistics import median
 from time import perf_counter
 
 import torch
 from torch.nn import functional as F
 
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
 from nanovllm.utils.context import reset_context, set_context
@@ -19,6 +21,8 @@ class SpeculativeRunner:
         capacity = runner.config.max_num_seqs
         self.available = list(reversed(range(capacity)))
         self.states = {}
+        self.history = {}
+        self.curve = None
         self.draft = Eagle3.load(path, device=self.device)
         model = runner.model
         if self.draft.hidden_size != model.lm_head.weight.shape[1]:
@@ -37,6 +41,46 @@ class SpeculativeRunner:
         self.feature_layers = (2, count // 2, count - 3)
         self.seed = 0
         self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
+
+    @torch.inference_mode()
+    def profile_budget(self):
+        cap = self.runner.config.max_num_seqs * (self.depth + 1)
+        buckets = sorted({1, cap, *(2**i for i in range(cap.bit_length()) if 2**i < cap)})
+        samples = []
+        for total in buckets:
+            queries = [self.depth + 1] * (total // (self.depth + 1))
+            if remainder := total % (self.depth + 1):
+                queries.append(remainder)
+            positions = self.context([0] * len(queries), queries)
+            ids = torch.zeros(total, device=self.device, dtype=torch.long)
+            durations = []
+            try:
+                for _ in range(4):
+                    start, end = self.verify_events[:2]
+                    start.record()
+                    hidden, _ = self.runner.model.model(ids, positions, self.feature_layers)
+                    F.linear(hidden, self.runner.model.lm_head.weight)
+                    end.record()
+                    end.synchronize()
+                    durations.append(start.elapsed_time(end) / 1000)
+            finally:
+                reset_context()
+            samples.append(median(durations[1:]))
+        self.curve = RuntimeCurve(tuple(buckets), tuple(samples))
+
+    def plan(self, batch):
+        if self.curve is None:
+            return [self.depth] * len(batch)
+        history = [self.history.get(seq.seq_id, [0.55] * self.depth) for seq in batch]
+        budget = choose_budget(history, self.curve)
+        if budget == 0:
+            return [0] * len(batch)
+        return allocate_on_device(self.tensor(history, torch.float32), budget).tolist()
+
+    def finish(self, seq_ids):
+        self.forget(seq_ids)
+        for seq_id in seq_ids:
+            self.history.pop(seq_id, None)
 
     def forget(self, seq_ids):
         for seq_id in seq_ids:
@@ -157,6 +201,12 @@ class SpeculativeRunner:
                                 cpu_sample_wait=perf_counter()-launched,
                                 gpu_forward=begin.elapsed_time(forward_end)/1000,
                                 gpu_sample=forward_end.elapsed_time(verify_end)/1000)
+        if self.curve is not None:
+            for seq, depth, row in zip(batch, depths, packed):
+                accepted = row[-1]
+                rates = self.history.setdefault(seq.seq_id, [0.55] * self.depth)
+                for position in range(min(depth, accepted + 1)):
+                    rates[position] = 0.85 * rates[position] + 0.15 * (position < accepted)
         return [row[:row[-1] + 1] for row in packed], features, lengths
 
     @torch.inference_mode()

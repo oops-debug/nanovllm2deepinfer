@@ -24,6 +24,7 @@ class Config:
     zero_overhead_scheduling: bool = False
     draft_model: str | None = None
     speculative_depth: int = 3
+    speculative_adaptive: bool = False
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
@@ -31,6 +32,8 @@ class Config:
             raise ValueError('scheduler_backend must be python or cpp')
         if self.zero_overhead_scheduling and (self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1):
             raise ValueError('overlapped scheduling requires the C++ scheduler and TP=1')
+        if self.speculative_adaptive and self.draft_model is None:
+            raise ValueError('adaptive speculation requires a draft model')
         if self.draft_model is not None:
             if self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1 or self.zero_overhead_scheduling:
                 raise ValueError('speculative decoding currently requires synchronous C++ scheduling and TP=1')

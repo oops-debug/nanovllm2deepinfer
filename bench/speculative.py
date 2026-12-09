@@ -9,7 +9,7 @@ from time import perf_counter
 import torch
 import torch.nn.functional as F
 
-from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm import LLM
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3

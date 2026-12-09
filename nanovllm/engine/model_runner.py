@@ -43,6 +43,8 @@ class ModelRunner:
 
             self.speculative = SpeculativeRunner(self, config.draft_model, config.speculative_depth)
         self.allocate_kv_cache()
+        if config.speculative_adaptive:
+            self.speculative.profile_budget()
         if not self.enforce_eager:
             self.capture_cudagraph()
         torch.set_default_device("cpu")

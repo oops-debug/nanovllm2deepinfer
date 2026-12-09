@@ -4,7 +4,7 @@ import math
 import pytest
 import torch
 
-from bench.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
 
 
 def test_profiled_budget_agrees_with_small_exhaustive_search():
@@ -34,7 +34,7 @@ def test_device_allocation_keeps_prefixes_and_caps_lengths(device):
 
 
 def test_runtime_curve_cache_matches_signature_and_expires(tmp_path):
-    from bench.draft_budget import load_curve, save_curve
+    from nanovllm.engine.draft_budget import load_curve, save_curve
 
     path = tmp_path / 'runtime.json'
     key = dict(batch=16, device='A100')
