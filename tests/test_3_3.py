@@ -1,4 +1,5 @@
 import json
+from time import perf_counter
 
 import pytest
 import torch
@@ -40,13 +41,25 @@ def test_block_fp8_ampere_correctness_and_storage():
     x = torch.randn(48, 256, device='cuda', dtype=torch.bfloat16)
     route = torch.randint(8, (len(x), 3), device='cuda')
     weights = torch.randn_like(route, dtype=torch.float32).softmax(-1)
+    def latency():
+        grouped(x, weights, route)
+        torch.cuda.synchronize()
+        start = perf_counter()
+        for _ in range(30):
+            grouped(x, weights, route)
+        torch.cuda.synchronize()
+        return (perf_counter() - start) * 1000 / 30
+
     reference = grouped(x, weights, route)
+    bf16_ms = latency()
     grouped.quantize()
     result = grouped(x, weights, route)
+    fp8_ms = latency()
     after_bytes = storage_bytes(grouped.up, grouped.down, grouped.up_scales, grouped.down_scales)
     assert after_bytes / before_bytes < .51
     relative_output_rmse = ((result.float() - reference.float()).norm() / reference.float().norm()).item()
     assert relative_output_rmse < .09
     print(json.dumps(dict(weight_rel_rmse=rel, grouped_rel_rmse=relative_output_rmse,
                           grouped_bf16_bytes=before_bytes, grouped_fp8_bytes=after_bytes,
+                          bf16_ms=bf16_ms, fp8_ms=fp8_ms,
                           linear_max_abs=(actual.float() - expected.float()).abs().max().item())))
