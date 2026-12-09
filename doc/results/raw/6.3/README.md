@@ -6,3 +6,5 @@
 - `results/topology.txt`
 - `results/dp-balance.json`
 - `results/dp-balance.log`
+
+补测包包含 `results/dp-balance-live.json` 和 `results/dp-balance-live.log`。
