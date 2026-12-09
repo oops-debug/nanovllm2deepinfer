@@ -44,6 +44,7 @@ class ModelRunner:
             for module in self.model.modules():
                 if isinstance(module, (Attention, ParallelLMHead, LinearBase)):
                     module.batch_invariant = True
+                    module.use_fixed_linear = not config.deterministic_cublas
         self.sampler = Sampler()
         self.cuda_events = [torch.cuda.Event(enable_timing=True) for _ in range(3)]
         self.init_input_buffers()
