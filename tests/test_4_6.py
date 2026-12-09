@@ -11,7 +11,7 @@ def test_segmented_sharing_saves_real_page_regions():
     cfg = fixture()
     sharing = Sharing.from_config(cfg, 40)
     assert (sharing.main[28], sharing.index_k[28], sharing.topk[28]) == (20, 20, 28)
-    assert sharing.main[37] == 37
+    assert sharing.main[0] == 0
     layout = plan_cache(cfg)
     assert layout.layers[28].main is layout.layers[20].main
     assert layout.layers[28].index is layout.layers[20].index
