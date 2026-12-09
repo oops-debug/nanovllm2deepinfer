@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 
-def worker(stage, model, inbox, outbox, cancel, transport, gpu=None, port=None):
+def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, cancel_signal, gpu=None, port=None):
     if gpu is not None:
         os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu)
         os.environ['NANOVLLM_RENDEZVOUS'] = f'tcp://127.0.0.1:{port}'
@@ -32,7 +32,6 @@ def worker(stage, model, inbox, outbox, cancel, transport, gpu=None, port=None):
             if cancel.get(request['id']):
                 request['status'] = 'cancelled'
             if request.get('status'):
-                outbox.put(request)
                 continue
             if stage == 'encode':
                 if not request['text'].strip():
@@ -47,21 +46,29 @@ def worker(stage, model, inbox, outbox, cancel, transport, gpu=None, port=None):
                 if seq_id is None:
                     raise RuntimeError('insufficient decode cache')
                 completed = []
+                steps = 0
                 while not engine.is_finished():
                     if cancel.get(request['id']):
                         engine.abort_request([seq_id])
                     outputs, _ = engine.step()
+                    steps += 1
+                    if request.get('cancel_during_decode') and steps == 2:
+                        decode_progress.set()
+                        if not cancel_signal.wait(10):
+                            raise TimeoutError('frontend did not acknowledge decode progress')
                     completed.extend((list(output.token_ids), output.finish_reason) for output in outputs)
                 (tokens, reason), = completed
                 request['status'] = 'cancelled' if reason == 'abort' else 'complete'
                 request['output'] = tokens
+                request['finish_reason'] = reason
+                request['kv_pages_after'] = len(engine.scheduler.block_manager.used_block_ids)
         except Exception as error:
             request.update(status='failed', error=str(error), error_stage=stage)
         finally:
             request.setdefault('stage_ms', {})[stage] = (perf_counter() - start) * 1000
             if stage == 'decode':
                 packet_path.unlink(missing_ok=True)
-        outbox.put(request)
+            outbox.put(request)
     outbox.put(None)
 
 
@@ -70,9 +77,14 @@ def run(model, requests, p_gpu, d_gpu, port):
     with context.Manager() as manager, TemporaryDirectory() as transport:
         cancelled = manager.dict({r['id']: True for r in requests if r.get('cancel')})
         queues = [context.Queue() for _ in range(4)]
+        decode_progress = context.Event()
+        cancel_signal = context.Event()
+        active_cancel = [r['id'] for r in requests if r.get('cancel_during_decode')]
+        if len(active_cancel) > 1:
+            raise ValueError('benchmark supports one during-decode cancellation')
         stages = [('encode', None, None), ('prefill', p_gpu, port), ('decode', d_gpu, port + 1)]
         processes = [context.Process(target=worker, args=(stage, model, queues[i], queues[i+1],
-                                                         cancelled, transport, gpu, rendezvous))
+                                                         cancelled, transport, decode_progress, cancel_signal, gpu, rendezvous))
                      for i, (stage, gpu, rendezvous) in enumerate(stages)]
         for process in processes:
             process.start()
@@ -81,11 +93,17 @@ def run(model, requests, p_gpu, d_gpu, port):
                 queues[0].put(request)
             queues[0].put(None)
             output = []
+            deadline = perf_counter() + 150
             while len(output) < len(requests):
+                if active_cancel and decode_progress.is_set() and not cancel_signal.is_set():
+                    cancelled[active_cancel[0]] = True
+                    cancel_signal.set()
                 try:
-                    result = queues[-1].get(timeout=120)
+                    result = queues[-1].get(timeout=.05)
                 except Empty as error:
-                    raise RuntimeError(f'E/P/D timed out with process exit codes {[p.exitcode for p in processes]}') from error
+                    if perf_counter() >= deadline or any(p.exitcode not in (0, None) for p in processes):
+                        raise RuntimeError(f'E/P/D failed with process exit codes {[p.exitcode for p in processes]}') from error
+                    continue
                 if result is None:
                     raise RuntimeError('pipeline exited before completing all requests')
                 output.append(result)
@@ -108,15 +126,26 @@ def main():
     parser.add_argument('--decode-gpu', type=int, default=1)
     parser.add_argument('--port', type=int, default=24820)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--concurrent', action='store_true', help='Enqueue a request burst with one live cancel')
     args = parser.parse_args()
     requests = [dict(id=0, text='The story begins at dawn.'), dict(id=1, text=''),
                 dict(id=2, text='Cancelled request', cancel=True),
                 dict(id=3, text='A100 inference validation. ' * 50),
                 dict(id=4, text='An oversized prompt. ' * 2048)]
+    if args.concurrent:
+        requests.append(dict(id=5, text='Continue this sentence.', cancel_during_decode=True))
+        requests.extend(dict(id=i, text=f'Tokenization request {i}. ' * (i - 3)) for i in range(6, 14))
     rows = run(args.model, requests, args.prefill_gpu, args.decode_gpu, args.port)
-    assert [r['status'] for r in rows] == ['complete', 'failed', 'cancelled', 'complete', 'failed']
+    assert [r['status'] for r in rows[:5]] == ['complete', 'failed', 'cancelled', 'complete', 'failed']
     assert [r.get('error_stage') for r in rows if r['status'] == 'failed'] == ['encode', 'prefill']
     assert all(len(r['output']) == 12 for r in rows if r['status'] == 'complete')
+    if args.concurrent:
+        by_id = {row['id']: row for row in rows}
+        assert len(by_id) == len(requests)
+        assert by_id[5]['status'] == 'cancelled' and by_id[5]['finish_reason'] == 'abort'
+        assert len(by_id[5]['output']) == 3
+        assert all(by_id[i]['status'] == 'complete' for i in range(6, 14))
+        assert all(r.get('kv_pages_after', 0) == 0 for r in rows)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
 
