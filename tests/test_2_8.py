@@ -103,6 +103,10 @@ def test_speculative_depth_falls_back_under_kv_pressure():
 
 
 def test_online_eagle_matches_greedy_and_releases_pages():
+    check_online_eagle(adaptive=False)
+
+
+def check_online_eagle(adaptive):
     import os
     import subprocess
     import sys
@@ -117,15 +121,32 @@ import sys
 import torch
 from nanovllm import LLM, SamplingParams
 
-model, draft = sys.argv[1:]
+model, draft, adaptive = sys.argv[1:]
+adaptive = adaptive == 'True'
 prompts = ['Write one sentence about the Pacific Ocean.', 'Count to five.', [1]*246 + [2]*9]
 params = SamplingParams(temperature=1e-8, max_tokens=24, ignore_eos=True)
 results = []
 for checkpoint in (None, draft):
     engine = LLM(model, scheduler_backend='cpp', draft_model=checkpoint, max_num_seqs=8,
-                 gpu_memory_utilization=.55, enforce_eager=True)
+                 gpu_memory_utilization=.55, enforce_eager=True, speculative_adaptive=adaptive and checkpoint is not None)
     try:
         engine.model_runner.sampler = lambda logits, temps: logits.argmax(-1)
+        planned = []
+        if adaptive and checkpoint:
+            from nanovllm.engine.draft_budget import RuntimeCurve
+
+            runner = engine.model_runner.speculative
+            assert runner.curve is not None
+            # Guarantee a mixed-depth step independently of hardware timing noise.
+            runner.curve = RuntimeCurve(tuple(range(1, 33)), tuple(1.0 if n <= 4 else 10.0 for n in range(1, 33)))
+            original_plan = runner.plan
+
+            def track_plan(batch):
+                result = original_plan(batch)
+                planned.append(result)
+                return result
+
+            runner.plan = track_plan
         for i, prompt in enumerate(prompts):
             if i == 2:
                 for _ in range(3):
@@ -142,6 +163,9 @@ for checkpoint in (None, draft):
             assert sum(row.num_accepted for row in engine.step_records) > 0
             assert not engine.model_runner.speculative.states
             assert len(engine.model_runner.speculative.available) == 8
+            if adaptive:
+                assert any(len(set(depths)) > 1 for depths in planned), planned
+                assert not engine.model_runner.speculative.history
     finally:
         atexit.unregister(engine.exit)
         engine.exit()
@@ -149,4 +173,4 @@ for checkpoint in (None, draft):
 assert results[0] == results[1]
 assert all(len(row) == 24 for row in results[1])
 '''
-    subprocess.run([sys.executable, '-c', script, model, draft], check=True, timeout=240)
+    subprocess.run([sys.executable, '-c', script, model, draft, str(adaptive)], check=True, timeout=240)

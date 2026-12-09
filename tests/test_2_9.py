@@ -85,3 +85,9 @@ def test_speculative_entry_preserves_greedy_tokens_and_invalidates_prefix_cache(
         atexit.unregister(engine.exit)
         engine.exit()
         torch.cuda.empty_cache()
+
+
+def test_online_adaptive_eagle_replays_mixed_depths():
+    from test_2_8 import check_online_eagle
+
+    check_online_eagle(adaptive=True)
