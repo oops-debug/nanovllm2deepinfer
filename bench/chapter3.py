@@ -55,6 +55,7 @@ def main():
     parser.add_argument('--bf16-reference', type=Path)
     parser.add_argument('--json', type=Path, required=True)
     parser.add_argument('--skip-pressure', action='store_true')
+    parser.add_argument('--golden', type=Path, help='Check the saved greedy continuation on this backend')
     parser.add_argument('--hf-checkpoint-code', action='store_true', help='use the audited local snapshot modeling code')
     parser.add_argument('--gpu-memory-utilization', type=float, default=.53)
     args = parser.parse_args()
@@ -91,6 +92,10 @@ def main():
     generated = engine.generate([ids[:255]], SamplingParams(temperature=0., max_tokens=16, ignore_eos=True), use_tqdm=False)
     report['greedy_continuation'] = dict(prompt_ids=ids[:255], token_ids=generated[0]['token_ids'])
     assert len(generated[0]['token_ids']) == 16
+    if args.golden:
+        expected = json.loads(args.golden.read_text(encoding='utf-8'))
+        if expected['mode'] != args.mode or expected['greedy_continuation'] != report['greedy_continuation']:
+            raise ValueError(f'Greedy continuation did not match {args.golden} in {args.mode} mode')
     engine.step_records.clear()
     engine.request_records.clear()
     if args.bf16_reference:
