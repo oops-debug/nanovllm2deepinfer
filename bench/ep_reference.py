@@ -39,6 +39,7 @@ def load_experts(model, layer, start, stop, device):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', type=Path, required=True)
+    parser.add_argument('--profile', action='store_true', help='Capture one warmed full EP iteration')
     args = parser.parse_args()
     rank = int(os.environ['LOCAL_RANK'])
     device = torch.device('cuda', rank)
@@ -66,6 +67,16 @@ def main():
             torch.testing.assert_close(actual, expected, atol=.004, rtol=.02)
             error = (actual.float() - expected.float()).abs().max().item() if rows else 0.
             print(json.dumps(dict(rank=rank, case=label, rows=rows, max_abs=error)), flush=True)
+        if args.profile:
+            dist.barrier()
+            torch.cuda.synchronize()
+            torch.cuda.cudart().cudaProfilerStart()
+            try:
+                with torch.cuda.nvtx.range('NCCL expert forward'):
+                    expert_parallel_forward(x, weights, indices, local, n_local)
+                    torch.cuda.synchronize()
+            finally:
+                torch.cuda.cudart().cudaProfilerStop()
     finally:
         dist.destroy_process_group()
 
