@@ -100,3 +100,53 @@ def test_speculative_depth_falls_back_under_kv_pressure():
     assert scheduler.reserve_speculative(batch, [3, 3]) == [0, 0]
     assert scheduler.commit_speculative(batch, [[11], [21]]) == 2
     assert scheduler.block_manager.used_count == 2
+
+
+def test_online_eagle_matches_greedy_and_releases_pages():
+    import os
+    import subprocess
+    import sys
+
+    model = os.getenv('NANOVLLM_TEST_QWEN3_8B')
+    draft = os.getenv('NANOVLLM_TEST_EAGLE3')
+    if not model or not draft or not torch.cuda.is_available():
+        pytest.skip('requires CUDA and Qwen3-8B / EAGLE-3 checkpoints')
+    script = '''
+import atexit
+import sys
+import torch
+from nanovllm import LLM, SamplingParams
+
+model, draft = sys.argv[1:]
+prompts = ['Write one sentence about the Pacific Ocean.', 'Count to five.', [1]*246 + [2]*9]
+params = SamplingParams(temperature=1e-8, max_tokens=24, ignore_eos=True)
+results = []
+for checkpoint in (None, draft):
+    engine = LLM(model, scheduler_backend='cpp', draft_model=checkpoint, max_num_seqs=8,
+                 gpu_memory_utilization=.55, enforce_eager=True)
+    try:
+        engine.model_runner.sampler = lambda logits, temps: logits.argmax(-1)
+        for i, prompt in enumerate(prompts):
+            if i == 2:
+                for _ in range(3):
+                    engine.step()
+            engine.add_request(prompt, params)
+        completed = {}
+        while not engine.is_finished():
+            outputs, _ = engine.step()
+            completed.update((row.seq_id, row.token_ids.copy()) for row in outputs)
+        assert len(completed) == 3
+        results.append([completed[i] for i in sorted(completed)])
+        assert engine.scheduler.block_manager.used_count == 0
+        if checkpoint:
+            assert sum(row.num_accepted for row in engine.step_records) > 0
+            assert not engine.model_runner.speculative.states
+            assert len(engine.model_runner.speculative.available) == 8
+    finally:
+        atexit.unregister(engine.exit)
+        engine.exit()
+        torch.cuda.empty_cache()
+assert results[0] == results[1]
+assert all(len(row) == 24 for row in results[1])
+'''
+    subprocess.run([sys.executable, '-c', script, model, draft], check=True, timeout=240)
