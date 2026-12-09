@@ -140,7 +140,7 @@ for checkpoint in (None, draft):
             runner = engine.model_runner.speculative
             assert runner.curve is not None
             # Guarantee a mixed-depth step independently of hardware timing noise.
-            runner.curve = RuntimeCurve(tuple(range(1, 33)), tuple(1.0 if n <= 4 else 10.0 for n in range(1, 33)))
+            runner.curve = RuntimeCurve(tuple(range(1, 33)), tuple(1.0 if n <= 5 else 10.0 for n in range(1, 33)))
             original_plan = runner.plan
 
             def track_plan(batch):
