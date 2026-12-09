@@ -213,7 +213,7 @@ class V2Model(nn.Module):
 
 
 class V2ForCausalLM(nn.Module):
-    def __init__(self, cfg, max_len, cache_layout, expert_group=None):
+    def __init__(self, cfg, max_len, cache_layout, expert_group=None, *, replicated_head=False):
         super().__init__()
         if cfg.q_lora_rank is not None or cfg.topk_method != 'greedy' or cfg.scoring_func != 'softmax':
             raise ValueError('only DeepSeek-V2-Lite architecture is supported')
@@ -227,7 +227,7 @@ class V2ForCausalLM(nn.Module):
             raise ValueError('mla_cache must be expanded or latent')
         for layer in self.model.layers:
             layer.self_attn.use_latent = cache_layout == 'latent'
-        self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size, replicated=expert_group is not None)
+        self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size, replicated=replicated_head or expert_group is not None)
 
     def configure_experts(self, backend):
         if backend not in ('grouped', 'loop'):

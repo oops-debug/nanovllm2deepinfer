@@ -26,3 +26,5 @@
 - `results/cp-attention/size-8/rank-6.json`
 - `results/cp-attention.log`
 - `run-ch55-cp.sh`
+
+补测包 `a100-5.5-followup.tar.gz` 来自 `/local/liujiale/ch55-v2/`，包含 `results/size-*/` 的 30 份逐 rank JSON、运行日志与复跑脚本。
