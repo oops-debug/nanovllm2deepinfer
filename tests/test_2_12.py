@@ -76,6 +76,8 @@ def test_batch_invariant_online_fixed_depth(eager):
             assert engine.scheduler.block_manager.used_count == 0
         assert len(tokens[0]) == 12
         assert tokens[0] == tokens[1]
+        graph = engine.model_runner.speculative.target_graph
+        assert graph is None if eager else graph.replays > 0
     finally:
         atexit.unregister(engine.exit)
         engine.exit()

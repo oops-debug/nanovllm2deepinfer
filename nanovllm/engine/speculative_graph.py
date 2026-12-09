@@ -18,6 +18,7 @@ class VerificationGraph:
         cap = min(1024, self.max_k)
         self.buckets = [2**i for i in range(cap.bit_length()) if 2**i <= cap]
         self.graphs = {}
+        self.max_graphs = 32
         self.replays = 0
 
     def _capture(self, total, rows, max_q):
@@ -50,9 +51,15 @@ class VerificationGraph:
         rows = 1 << len(lengths).bit_length()
         key = total, rows, max_q
         if key not in self.graphs:
+            if len(self.graphs) >= self.max_graphs:
+                return self.model.model(query, positions, self.feature_layers)
             # Capture uses scratch metadata and never writes to scheduler-owned KV.
             self.graphs[key] = self._capture(*key)
         graph, ids, pos, slots, cu_q, cu_k, tables, hidden, features = self.graphs[key]
+        ids[count:].zero_()
+        pos[count:].zero_()
+        slots[count:].fill_(-1)
+        tables.zero_()
         ids[:count].copy_(query)
         pos[:count].copy_(positions)
         slots[:count].copy_(context.slot_mapping)
