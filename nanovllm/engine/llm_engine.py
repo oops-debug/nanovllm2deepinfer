@@ -200,8 +200,10 @@ class LLMEngine:
     def _outputs(self, finished):
         outputs = []
         for seq in finished:
-            if getattr(self, 'grammar', None) is not None:
-                self.grammar.finish(seq.seq_id)
+            grammar = getattr(self, 'grammar', None)
+            structured = grammar is not None and seq.seq_id in grammar.matchers
+            if structured:
+                grammar.finish(seq.seq_id)
             self.request_records.append(RequestRecord(
                 seq_id=seq.seq_id,
                 num_prompt_tokens=seq.num_prompt_tokens,
@@ -215,6 +217,7 @@ class LLMEngine:
             output.seq_id = seq.seq_id
             output.token_ids = seq.completion_token_ids
             output.finish_reason = seq.finish_reason
+            output.structured = structured
             outputs.append(output)
         # Keep ownership separate from the list handed to callers.
         self.deferred.collect(self.output_pool, tuple(outputs))
@@ -288,6 +291,6 @@ class LLMEngine:
                 pbar.update(1)
         pbar.close()
         outputs = [outputs[seq_id] for seq_id in sorted(outputs.keys())]
-        outputs = [{"text": self.tokenizer.decode(result.token_ids), "token_ids": result.token_ids,
+        outputs = [{"text": self.tokenizer.decode(result.token_ids, skip_special_tokens=result.structured), "token_ids": result.token_ids,
                     "finish_reason": result.finish_reason} for result in outputs]
         return outputs
