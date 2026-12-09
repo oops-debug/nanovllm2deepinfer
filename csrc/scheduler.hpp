@@ -74,32 +74,49 @@ public:
         return {decode(), false};
     }
 
-    // Fast path for the steps where the running batch stays in place. Prefill,
-    // COW admission and pressure wait for the older result before mutating KV.
-    bool reserve_overlap(const Batch& previous) {
-        if (previous.empty() || previous.size() != running_.size() || !prompted_.empty() ||
+    // Keep decoding live rows while the previous GPU result is pending.
+    // Prefill, COW and pressure still drain before changing their KV owners.
+    Batch reserve_overlap(const Batch& previous) {
+        if (previous.empty() || !prompted_.empty() ||
             (!waiting_.empty() && decode_step_ % prefill_interval_ == 0 &&
              1.0 - static_cast<double>(blocks.free_count()) / blocks.num_blocks() <= watermark_)) {
-            return false;
+            return {};
         }
-        int needed = 0;
-        for (std::size_t i = 0; i < previous.size(); ++i) {
-            const auto& seq = *previous[i];
-            if (previous[i] != running_[i] || seq.finished() || seq.total_inflight_tokens != 1) {
-                return false;
-            }
-            needed += (seq.num_tokens + seq.total_inflight_tokens) % block_size_ == 1;
-        }
-        if (needed > blocks.free_count()) {
-            return false;
-        }
+        std::unordered_set<SeqId> previous_ids;
         for (const auto& seq : previous) {
+            previous_ids.insert(seq->id);
+        }
+        Batch live;
+        live.reserve(running_.size());
+        int needed = 0;
+        for (const auto& seq : running_) {
+            if (seq->finished()) {
+                continue;
+            }
+            if (seq->total_inflight_tokens != 1 || !previous_ids.contains(seq->id)) {
+                return {};
+            }
+            needed += (seq->num_tokens + seq->total_inflight_tokens) % block_size_ == 1;
+            live.push_back(seq);
+        }
+        if (live.empty() || needed > blocks.free_count()) {
+            return {};
+        }
+        for (const auto& seq : live) {
             if ((seq->num_tokens + seq->total_inflight_tokens) % block_size_ == 1) {
                 seq->block_table.push_back(blocks.allocate_block());
             }
         }
+        auto keep = std::remove_if(running_.begin(), running_.end(), [this](const Seq& seq) {
+            if (!seq->finished()) {
+                return false;
+            }
+            finished.push_back(seq);
+            return true;
+        });
+        running_.erase(keep, running_.end());
         ++decode_step_;
-        return true;
+        return live;
     }
 
     void begin_decode(const Batch& batch) {
