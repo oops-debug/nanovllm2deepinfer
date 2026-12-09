@@ -59,3 +59,44 @@ def test_compact_triton_matches_pytorch_on_rejection_and_full_accept():
     result = verify_compact(p, q, proposals, inverse, uniforms, lengths, noise=noise)
     torch.testing.assert_close(result[0], expected[0])
     torch.testing.assert_close(result[1], expected[1], check_dtype=False)
+
+
+@pytest.mark.parametrize('verified,expected,remaining', [([21], [20, 21], 1), ([21, 99, 42], [20, 21, 99], 2)])
+def test_speculative_commit_reclaims_unwritten_pages(verified, expected, remaining):
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config(num_kvcache_blocks=3))
+    seq = scheduler.add([1, 2, 3], native.SamplingScalars(1.0, 8, False, 1))
+    batch, prefill = scheduler.schedule()
+    assert prefill
+    scheduler.postprocess(batch, [20], True)
+    batch, prefill = scheduler.schedule()
+    assert not prefill and scheduler.block_manager.used_count == 1
+    assert scheduler.reserve_speculative(batch, [10]) == [6]
+    assert scheduler.block_manager.used_count == 3
+    assert scheduler.commit_speculative(batch, [verified]) == len(expected) - 1
+    assert seq.completion_token_ids == expected
+    assert seq.num_cached_tokens == seq.num_tokens - 1
+    assert scheduler.block_manager.used_count == remaining
+    if 99 in expected:
+        assert seq.finish_reason == 'stop'
+    else:
+        next_batch, prefill = scheduler.schedule()
+        assert next_batch == [seq] and not prefill
+        assert scheduler.block_manager.used_count == 2
+
+
+def test_speculative_depth_falls_back_under_kv_pressure():
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config(num_kvcache_blocks=2, max_num_batched_tokens=6))
+    for token in (1, 2):
+        scheduler.add([token] * 3, native.SamplingScalars(1.0, 8, True, 1))
+    batch, prefill = scheduler.schedule()
+    assert prefill
+    scheduler.postprocess(batch, [10, 20], True)
+    batch, prefill = scheduler.schedule()
+    assert not prefill
+    assert scheduler.reserve_speculative(batch, [3, 3]) == [0, 0]
+    assert scheduler.commit_speculative(batch, [[11], [21]]) == 2
+    assert scheduler.block_manager.used_count == 2
