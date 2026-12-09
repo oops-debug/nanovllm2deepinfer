@@ -56,7 +56,7 @@ def main():
     parser.add_argument('--json', type=Path, required=True)
     parser.add_argument('--skip-pressure', action='store_true')
     parser.add_argument('--hf-checkpoint-code', action='store_true', help='use the audited local snapshot modeling code')
-    parser.add_argument('--gpu-memory-utilization', type=float, default=.46)
+    parser.add_argument('--gpu-memory-utilization', type=float, default=.53)
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     text = ('The history of astronomy spans thousands of years. Ancient observers mapped the seasons by tracking bright stars. '
