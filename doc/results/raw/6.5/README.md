@@ -7,3 +7,8 @@
 - `results/recipe-replay.json`
 - `results/recipe-install-mirror.log`
 - `get-recipe.sh`
+
+补测包 `a100-6.5-followup.tar.gz`
+
+- `results/recipe-replay-sse.json`
+- `results/regression-6.5.log`
