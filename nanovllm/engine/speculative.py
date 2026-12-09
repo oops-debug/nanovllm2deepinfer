@@ -1,5 +1,5 @@
 from itertools import accumulate
-
+from time import perf_counter
 
 import torch
 from torch.nn import functional as F
@@ -36,6 +36,7 @@ class SpeculativeRunner:
         count = len(model.model.layers)
         self.feature_layers = (2, count // 2, count - 3)
         self.seed = 0
+        self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
 
     def forget(self, seq_ids):
         for seq_id in seq_ids:
@@ -100,6 +101,7 @@ class SpeculativeRunner:
 
     @torch.inference_mode()
     def verify(self, batch, depths):
+        started = perf_counter()
         self.initialize_rows(batch)
         rows, logits, hidden = zip(*(self.states[s.seq_id] for s in batch))
         logits, hidden = torch.stack(logits), torch.stack(hidden)
@@ -130,11 +132,17 @@ class SpeculativeRunner:
         flat_rows = self.tensor([i for i, length in enumerate(lengths) for _ in range(length)])
         flat_cols = self.tensor([i for length in lengths for i in range(length)])
         positions = self.context(starts, lengths, [s.block_table for s in batch])
+        query_ids = query[flat_rows, flat_cols]
+        begin, forward_end, verify_end = self.verify_events
+        prepared = perf_counter()
+        begin.record()
         try:
-            hidden, features = self.runner.model.model(query[flat_rows, flat_cols], positions, self.feature_layers)
+            hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
             logits = F.linear(hidden, self.runner.model.lm_head.weight)
         finally:
             reset_context()
+        forward_end.record()
+        launched = perf_counter()
         flat_probs = self.probabilities(logits, temps[flat_rows])
         probs = torch.empty((len(batch), width + 1, logits.shape[-1]), device=self.device, dtype=torch.float32)
         probs[flat_rows, flat_cols] = flat_probs
@@ -142,7 +150,13 @@ class SpeculativeRunner:
         tokens, accepted = verify_compact(probs, torch.stack(draft_probs, dim=1), proposal, self.inverse,
                                           torch.rand(proposal.shape, device=self.device), self.tensor(depths, torch.int32),
                                           seed=self.seed)
-        packed = torch.cat((tokens, accepted[:, None]), dim=1).tolist()
+        packed = torch.cat((tokens, accepted[:, None]), dim=1)
+        verify_end.record()
+        packed = packed.tolist()
+        self.last_timing = dict(cpu_prepare=prepared-started, cpu_launch=launched-prepared,
+                                cpu_sample_wait=perf_counter()-launched,
+                                gpu_forward=begin.elapsed_time(forward_end)/1000,
+                                gpu_sample=forward_end.elapsed_time(verify_end)/1000)
         return [row[:row[-1] + 1] for row in packed], features, lengths
 
     @torch.inference_mode()

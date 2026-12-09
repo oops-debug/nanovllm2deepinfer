@@ -181,7 +181,7 @@ class LLMEngine:
         self._record_step(StepRecord(
             is_prefill=False, num_seqs=len(seqs), num_tokens=count, wall=perf_counter() - started,
             cpu_schedule=scheduled - started, cpu_postprocess=committed - ready,
-            cpu_prepare=0., cpu_launch=0., cpu_sample_wait=ready - scheduled, gpu_forward=0., gpu_sample=0.,
+            **runner.last_timing,
             seq_ids=[seq.seq_id for seq in seqs], finished=[seq.seq_id for seq in seqs if seq.is_finished],
             preempted=preempted, recomputed_tokens=recomputed_tokens,
             num_used_blocks=self.scheduler.block_manager.used_count,

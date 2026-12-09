@@ -30,6 +30,10 @@ def summarize_steps(steps) -> dict:
             "gpu_busy": gpu / sum(s.wall for s in group),
             **{f: dist([getattr(s, f) for s in group]) for f in STAGES},
         }
+    drafted = sum(getattr(s, 'num_drafted', 0) for s in steps)
+    if drafted:
+        accepted = sum(s.num_accepted for s in steps)
+        out['speculative'] = dict(drafted=drafted, accepted=accepted, acceptance_rate=accepted/drafted)
     out["preemptions"] = sum(len(s.preempted) for s in steps)
     out["recomputed_tokens"] = sum(s.recomputed_tokens for s in steps)
     out["peak_kv_blocks"] = max((s.num_used_blocks for s in steps), default=0)
@@ -58,6 +62,9 @@ def format_report(scenario: str, steps: dict, requests: dict) -> str:
              f"preemptions={steps['preemptions']}  preempted_requests={requests['preempted_requests']}  "
              f"recomputed_tokens={steps['recomputed_tokens']} ({steps['recomputed_tokens'] / max(requests['output_tokens'], 1):.1%} of output)",
              f"peak_kv_blocks={steps['peak_kv_blocks']}"]
+    if 'speculative' in steps:
+        spec = steps['speculative']
+        lines.append(f"drafted={spec['drafted']}  accepted={spec['accepted']}  acceptance={spec['acceptance_rate']:.1%}")
     for kind in ("prefill", "decode"):
         if kind not in steps:
             continue
