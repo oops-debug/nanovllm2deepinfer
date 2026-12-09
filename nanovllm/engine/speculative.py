@@ -155,11 +155,21 @@ class SpeculativeRunner:
             self.states[seq.seq_id] = row, logits[tail - 1].clone(), hidden[tail - 1].clone()
 
     @staticmethod
-    def probabilities(logits, temperatures):
-        scaled = logits.float() / temperatures.clamp_min(1e-8)
-        probs = scaled.softmax(dim=-1)
-        greedy = torch.zeros_like(probs).scatter_(-1, logits.argmax(dim=-1, keepdim=True), 1.)
-        return torch.where(temperatures == 0, greedy, probs)
+    def probabilities(logits, temperatures, *, top_k=0, top_p=1.0):
+        greedy = logits.argmax(dim=-1, keepdim=True)
+        values = logits.float()
+        scaled = (values - values.amax(dim=-1, keepdim=True)) / temperatures.clamp_min(torch.finfo(values.dtype).tiny)
+        if top_k:
+            values, ids = scaled.topk(min(top_k, logits.shape[-1]), dim=-1, sorted=True)
+            weights = values.softmax(dim=-1)
+            if top_p < 1:
+                weights = weights.masked_fill(weights.cumsum(dim=-1) - weights >= top_p, 0.)
+                weights = weights / weights.sum(dim=-1, keepdim=True)
+            probs = torch.zeros_like(scaled).scatter_(-1, ids, weights)
+        else:
+            probs = scaled.softmax(dim=-1)
+        one_hot = torch.zeros_like(probs).scatter_(-1, greedy, 1.)
+        return torch.where(temperatures == 0, one_hot, probs)
 
     @torch.inference_mode()
     def verify(self, batch, depths):
@@ -208,7 +218,14 @@ class SpeculativeRunner:
         grammar = getattr(self.runner, 'grammar', None)
         if grammar is not None:
             grammar.apply_speculative_masks(logits, batch, proposal, depths)
-        flat_probs = self.probabilities(logits, temps[flat_rows])
+        config = self.runner.config
+        eos_rows = [i for i, (seq, position) in enumerate(
+            (seq, position) for seq, length in zip(batch, lengths) for position in range(length)
+        ) if not seq.ignore_eos and seq.num_completion_tokens + position < seq.first_n_token_no_eos]
+        if eos_rows:
+            logits[self.tensor(eos_rows), config.eos] = -torch.inf
+        flat_probs = self.probabilities(logits, temps[flat_rows],
+                                       top_k=config.sampler_force_topk, top_p=config.sampler_top_p)
         probs = torch.empty((len(batch), width + 1, logits.shape[-1]), device=self.device, dtype=torch.float32)
         probs[flat_rows, flat_cols] = flat_probs
         self.seed += 1
