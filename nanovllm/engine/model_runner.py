@@ -31,7 +31,11 @@ class ModelRunner:
         default_dtype = torch.get_default_dtype()
         torch.set_default_dtype(hf_config.dtype)
         torch.set_default_device("cuda")
-        self.model = Qwen3ForCausalLM(hf_config)
+        if hf_config.model_type == 'deepseek_v2':
+            from nanovllm.models.deepseek_v2 import V2ForCausalLM
+            self.model = V2ForCausalLM(hf_config, config.max_model_len)
+        else:
+            self.model = Qwen3ForCausalLM(hf_config)
         load_model(self.model, config.model)
         if config.batch_invariant:
             from nanovllm.layers.attention import Attention
@@ -129,6 +133,8 @@ class ModelRunner:
         current = torch.cuda.memory_stats()["allocated_bytes.all.current"]
         num_kv_heads = hf_config.num_key_value_heads // self.world_size
         head_dim = getattr(hf_config, "head_dim", hf_config.hidden_size // hf_config.num_attention_heads)
+        if hf_config.model_type == 'deepseek_v2':
+            head_dim = hf_config.qk_nope_head_dim + hf_config.qk_rope_head_dim
         block_bytes = 2 * hf_config.num_hidden_layers * self.block_size * num_kv_heads * head_dim * hf_config.dtype.itemsize
         config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - peak + current) // block_bytes
         assert config.num_kvcache_blocks > 0

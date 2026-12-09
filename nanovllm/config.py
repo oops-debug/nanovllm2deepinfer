@@ -1,4 +1,8 @@
 import os
+import json
+from types import SimpleNamespace
+
+import torch
 from dataclasses import dataclass
 from transformers import AutoConfig
 
@@ -53,5 +57,14 @@ class Config:
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0
         assert 1 <= self.tensor_parallel_size <= 8
-        self.hf_config = AutoConfig.from_pretrained(self.model)
+        with open(os.path.join(self.model, 'config.json'), encoding='utf-8') as f:
+            raw = json.load(f)
+        if raw.get('model_type') == 'deepseek_v2':
+            if (self.tensor_parallel_size != 1 or not self.enforce_eager or self.zero_overhead_scheduling
+                    or self.draft_model or self.batch_invariant):
+                raise ValueError('DeepSeek-V2-Lite requires eager single-card execution')
+            raw['dtype'] = getattr(torch, raw.get('torch_dtype', 'bfloat16'))
+            self.hf_config = SimpleNamespace(**raw)
+        else:
+            self.hf_config = AutoConfig.from_pretrained(self.model)
         self.max_model_len = min(self.max_model_len, self.hf_config.max_position_embeddings)
