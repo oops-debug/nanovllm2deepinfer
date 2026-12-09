@@ -88,7 +88,7 @@ def plan_cache(text, *, layers=None, tokens_per_page=128, rollback=6):
                     state_offset += state_rows * compressor.width
             else:
                 main = result[main_owner].main
-                compressor = result[main_owner].compressor
+
         result.append(LayerLayout(index, main, Region(i * swa_stride, swa_rows, 528),
                                   compressor, start, page_offset - start))
     return CacheLayout(tuple(result), align(page_offset, lcm(128, 288)),
