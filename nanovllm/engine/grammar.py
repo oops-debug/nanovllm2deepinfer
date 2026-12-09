@@ -17,12 +17,10 @@ class GrammarRequests:
     """Compile outside the engine loop, then own one matcher per admitted sequence."""
 
     def __init__(self, tokenizer, vocab_size, device, eos):
-        import xgrammar as xgr
-
-        self.xgr = xgr
+        self.tokenizer = tokenizer
         self.vocab_size = vocab_size
-        info = xgr.TokenizerInfo.from_huggingface(tokenizer, vocab_size=vocab_size, stop_token_ids=[eos])
-        self.compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=True)
+        self.eos = eos
+        self.compiler = None
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='grammar')
         self.stream = torch.cuda.Stream(device=device)
         self.pending = {}
@@ -35,6 +33,13 @@ class GrammarRequests:
         self.pending[seq.seq_id] = PendingGrammar(seq, future, deadline)
 
     def _compile(self, schema):
+        if self.compiler is None:
+            import xgrammar as xgr
+
+            info = xgr.TokenizerInfo.from_huggingface(
+                self.tokenizer, vocab_size=self.vocab_size, stop_token_ids=[self.eos])
+            self.compiler = xgr.GrammarCompiler(info, max_threads=2, cache_enabled=True)
+            self.xgr = xgr
         compiled = self.compiler.compile_json_schema(schema, any_whitespace=True, max_whitespace_cnt=1)
         return compiled, perf_counter()
 
