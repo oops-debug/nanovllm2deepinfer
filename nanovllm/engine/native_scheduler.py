@@ -8,7 +8,14 @@ def make_scheduler(config):
                             config.stop_preempted_request)
 
 
-def add_request(scheduler, prompt, params):
+def create_request(scheduler, prompt, params):
     sampling = native.SamplingScalars(params.temperature, params.max_tokens, params.ignore_eos, params.n,
-                                      params.request_seed(), params.first_n_token_no_eos)
-    scheduler.add(prompt, sampling)
+                                      params.request_seed(), params.first_n_token_no_eos,
+                                      params.json_schema is not None)
+    return scheduler.create(prompt, sampling)
+
+
+def add_request(scheduler, prompt, params):
+    seq = create_request(scheduler, prompt, params)
+    scheduler.admit(seq)
+    return seq

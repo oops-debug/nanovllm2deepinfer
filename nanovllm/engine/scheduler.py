@@ -25,6 +25,7 @@ class Scheduler:
         self.prefill_attempt_interval = config.prefill_attempt_interval
         self.prefill_watermark = config.prefill_watermark
         self.stop_preempted_request = config.stop_preempted_request
+        self.fork_pairs = []
         self._fork_seed_offset = 0
         self.decode_step = 0  # decode steps since the last prefill step (scheduler.hpp:677)
 
@@ -157,6 +158,9 @@ class Scheduler:
                 first_n_token_no_eos=parent.first_n_token_no_eos
             )
         )
+        child.structured = parent.structured
+        if child.structured:
+            self.fork_pairs.append((parent.seq_id, child.seq_id))
         child.arrival_time = parent.arrival_time
         child.block_table = parent.block_table[:]
         child.num_cached_tokens = min(parent.num_cached_tokens, child.num_tokens - 1)
@@ -184,7 +188,7 @@ class Scheduler:
         self.recomputed_tokens += seq.num_tokens
         seq.num_preemptions += 1
         self.block_manager.deallocate(seq)
-        if self.stop_preempted_request:
+        if self.stop_preempted_request or seq.structured:
             seq.status = SequenceStatus.FINISHED_PREEMPTED
             self.finished.append(seq)
             return

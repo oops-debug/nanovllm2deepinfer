@@ -49,15 +49,17 @@ class RequestOutput:
     seq_id: int | None = None
     token_ids: list[int] | None = None
     finish_reason: str | None = None
+    structured: bool = False
 
     def __iter__(self):
         return iter((self.seq_id, self.token_ids, self.finish_reason))
 
     def clone(self):
-        return RequestOutput(self.seq_id, self.token_ids.copy(), self.finish_reason)
+        return RequestOutput(self.seq_id, self.token_ids.copy(), self.finish_reason, self.structured)
 
     def reset(self):
         self.seq_id = self.token_ids = self.finish_reason = None
+        self.structured = False
 
 
 class DeferredRelease:

@@ -12,6 +12,8 @@ class SamplingParams:
 
     seed: int | None = None
     first_n_token_no_eos: int = 0
+    json_schema: dict | str | None = None
+    grammar_timeout_s: float = 20.0
 
     def request_seed(self):
         return secrets.randbits(64) if self.seed is None else self.seed
@@ -23,4 +25,8 @@ class SamplingParams:
             raise ValueError('seed must fit in an unsigned 64-bit integer')
         if self.first_n_token_no_eos < 0:
             raise ValueError('first_n_token_no_eos must be nonnegative')
+        if not math.isfinite(self.grammar_timeout_s) or self.grammar_timeout_s < 0:
+            raise ValueError('grammar_timeout_s must be finite and nonnegative')
+        if self.json_schema is not None and (self.ignore_eos or self.first_n_token_no_eos):
+            raise ValueError('structured output requires the grammar to control EOS')
         assert self.n >= 1

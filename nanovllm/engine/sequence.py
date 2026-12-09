@@ -46,6 +46,7 @@ class Sequence:
         self.ignore_eos = sampling_params.ignore_eos
         self.n = sampling_params.n
         self.seed = sampling_params.request_seed()
+        self.structured = sampling_params.json_schema is not None
         self.first_n_token_no_eos = sampling_params.first_n_token_no_eos
 
         self.arrival_time = perf_counter()

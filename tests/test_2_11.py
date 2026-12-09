@@ -37,3 +37,36 @@ def test_packed_mask_matches_boolean_mask(matcher):
     xgr.apply_token_bitmask_inplace(logits, mask.cuda(), backend='triton')
     expected = torch.tensor([[-torch.inf, 1., 2., -torch.inf]], device='cuda')
     torch.testing.assert_close(logits, expected)
+
+
+def test_engine_structured_generation_fork_and_timeout():
+    import json
+    import os
+    import subprocess
+    import sys
+
+    model = os.getenv('NANOVLLM_TEST_QWEN3_06B')
+    if not model or not torch.cuda.is_available():
+        pytest.skip('requires CUDA and NANOVLLM_TEST_QWEN3_06B')
+    script = '''
+import json
+import sys
+import jsonschema
+from bench.structured import SCHEMA
+from nanovllm import LLM, SamplingParams
+
+engine = LLM(sys.argv[1], scheduler_backend='cpp', gpu_memory_utilization=.3, zero_overhead_scheduling=True)
+params = [SamplingParams(temperature=0, max_tokens=64, json_schema=SCHEMA, n=2),
+          SamplingParams(temperature=0, max_tokens=4),
+          SamplingParams(temperature=0, json_schema=SCHEMA, grammar_timeout_s=0)]
+outputs = engine.generate(['Return a JSON answer with the field answer set to yes.', 'Count to four.', 'Return JSON.'],
+                          params, use_tqdm=False)
+assert len(outputs) == 4, outputs
+for row in (outputs[0], outputs[3]):
+    jsonschema.validate(json.loads(row['text']), SCHEMA)
+    assert row['finish_reason'] == 'stop', row
+assert len(outputs[1]['token_ids']) == 4
+assert outputs[2]['finish_reason'] == 'xgrammar runtime errors or timeout', outputs
+assert not engine.grammar.pending and not engine.grammar.matchers
+'''
+    subprocess.run([sys.executable, '-c', script, model], check=True)

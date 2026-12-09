@@ -68,7 +68,7 @@ class MaskSampler:
 
 def run(args):
     engine = LLM(args.model, scheduler_backend='cpp', sampler_force_topk=128,
-                 gpu_memory_utilization=.55, max_num_seqs=args.batch, prefill_attempt_interval=1)
+                 gpu_memory_utilization=.55, max_num_seqs=args.batch, prefill_attempt_interval=args.prefill_interval, max_num_batched_tokens=args.prefill_tokens)
     tokenizer = engine.tokenizer
     vocab = engine.model_runner.model.lm_head.weight.shape[0]
     info = xgr.TokenizerInfo.from_huggingface(tokenizer, vocab_size=vocab)
@@ -110,6 +110,11 @@ def run(args):
                 for i in range(count):
                     seq = engine.scheduler.add(prompt, _scheduler_native.SamplingScalars(0., 8, True, 1, i))
                     added_ids.add(seq.seq_id)
+            if step == args.arrival and args.mode == 'engine':
+                admission = perf_counter()
+                for i in range(count):
+                    so_ids.add(engine.add_request(prompt, SamplingParams(
+                        temperature=0, max_tokens=64, seed=i, json_schema=SCHEMA, grammar_timeout_s=args.timeout)))
             if step == args.arrival and args.mode in ('sync', 'async'):
                 admission = perf_counter()
                 if args.mode == 'sync':
@@ -135,16 +140,19 @@ def run(args):
                 outputs, _ = engine.step()
                 for output in outputs:
                     if output.seq_id in so_ids:
+                        if output.finish_reason == 'xgrammar runtime errors or timeout':
+                            rejected = True
+                            continue
                         finished[output.seq_id] = output.token_ids.copy()
-                        sampler.matchers.pop(output.seq_id)
+                        sampler.matchers.pop(output.seq_id, None)
             step += 1
     plain = [record for record in engine.request_records if record.seq_id not in so_ids and record.seq_id not in added_ids]
-    structured = [record for record in engine.request_records if record.seq_id in so_ids]
+    structured = [record for record in engine.request_records if record.seq_id in so_ids and record.token_times]
     token_gaps = [gap * 1000 for record in plain for gap in record.tbt]
     for tokens in finished.values():
         jsonschema.validate(json.loads(tokenizer.decode(tokens, skip_special_tokens=True)), SCHEMA)
-    assert len(finished) == len(so_ids)
-    return dict(mode=args.mode, plain=len(plain), validated=len(finished), rejected=rejected,
+    assert rejected or len(finished) == len(so_ids)
+    return dict(mode=args.mode, prefill_interval=args.prefill_interval, prefill_tokens=args.prefill_tokens, plain=len(plain), validated=len(finished), rejected=rejected,
                 compile_ms=compiled_seconds*1000, arrival_stall_ms=stall*1000,
                 ordinary_tbt_p50_ms=median(token_gaps), ordinary_tbt_p99_ms=quantiles(token_gaps, n=100)[98],
                 structured_ttft_ms=median((record.token_times[0]-admission)*1000 for record in structured)
@@ -154,15 +162,17 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
-    parser.add_argument('--mode', choices=['plain', 'arrival', 'sync', 'async'], required=True)
+    parser.add_argument('--mode', choices=['plain', 'arrival', 'sync', 'async', 'engine'], required=True)
     parser.add_argument('--batch', type=int, default=256)
     parser.add_argument('--steps', type=int, default=96)
     parser.add_argument('--arrival', type=int, default=20)
+    parser.add_argument('--prefill-interval', type=int, default=1)
+    parser.add_argument('--prefill-tokens', type=int, default=16384)
     parser.add_argument('--timeout', type=float, default=20.)
     parser.add_argument('--json', type=Path)
     args = parser.parse_args()
-    if args.batch < 4 or not 0 < args.arrival < args.steps - 1:
-        parser.error('require batch >= 4 and arrival inside the ordinary decode')
+    if min(args.prefill_interval, args.prefill_tokens) < 1 or args.batch < 4 or not 0 < args.arrival < args.steps - 1:
+        parser.error('require positive prefill settings, batch >= 4 and arrival inside the ordinary decode')
     result = json.dumps(run(args), indent=2)
     if args.json:
         args.json.write_text(result + '\n', encoding='utf-8')

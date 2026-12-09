@@ -27,6 +27,7 @@ struct SamplingScalars {
     int n = 1;
     std::uint64_t seed = 0;
     int first_n_token_no_eos = 0;
+    bool structured = false;
 };
 
 struct Sequence {
