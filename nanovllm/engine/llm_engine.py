@@ -124,6 +124,17 @@ class LLMEngine:
         if seqs and not is_prefill and getattr(self, 'overlap', None) is not None:
             return self._launch_overlap(seqs, t0, t1, preempted, recomputed_tokens, finished, None)
         release_previous = partial(self._release_previous, finished)
+        speculative = getattr(self.model_runner, 'speculative', None)
+        depths = []
+        if speculative is not None:
+            speculative.forget(preempted)
+            speculative.finish([seq.seq_id for seq in finished])
+            if seqs and not is_prefill:
+                depths = self.scheduler.reserve_speculative(seqs, speculative.plan(seqs))
+                t1 = perf_counter()
+                if any(depths):
+                    return self._speculative_step(seqs, depths, t0, t1, finished, preempted, recomputed_tokens)
+                speculative.forget(seq.seq_id for seq in seqs)
         if seqs:
             if hasattr(self.model_runner, 'run_step'):
                 metadata = []
@@ -160,6 +171,24 @@ class LLMEngine:
         else:
             release_previous()
         return self._outputs(finished), num_tokens
+
+    def _speculative_step(self, seqs, depths, started, scheduled, finished, preempted, recomputed_tokens):
+        runner = self.model_runner.speculative
+        proposals, features, lengths = runner.verify(seqs, depths)
+        ready = perf_counter()
+        count = self.scheduler.commit_speculative(seqs, proposals)
+        committed = perf_counter()
+        runner.refresh(seqs, proposals, features, lengths)
+        self._release_previous(finished)
+        self._record_step(StepRecord(
+            is_prefill=False, num_seqs=len(seqs), num_tokens=count, wall=perf_counter() - started,
+            cpu_schedule=scheduled - started, cpu_postprocess=committed - ready,
+            **runner.last_timing,
+            seq_ids=[seq.seq_id for seq in seqs], finished=[seq.seq_id for seq in seqs if seq.is_finished],
+            preempted=preempted, recomputed_tokens=recomputed_tokens,
+            num_used_blocks=self.scheduler.block_manager.used_count,
+            num_drafted=sum(depths), num_accepted=count - len(seqs)))
+        return self._outputs(finished), -count
 
     def _record_step(self, record):
         self.step_records.append(record)
@@ -227,19 +256,36 @@ class LLMEngine:
     def generate_speculative(self, prompts, draft_model, *, nextn=3, max_tokens=128,
                              temperature=0.6, seed=0, adaptive=False):
         """Run the validated EAGLE path through an existing engine's model runner."""
+        from math import isfinite
+
         from bench.speculative import Experiment
         from nanovllm.models.eagle3 import Eagle3
 
         if not prompts:
             return []
+        runner = self.model_runner
+        if runner.world_size != 1 or not self.is_finished():
+            raise RuntimeError('fixed-batch speculation requires an idle single-rank engine')
+        if not 1 <= nextn <= 32 or max_tokens < 1 or not isfinite(temperature) or temperature < 0:
+            raise ValueError('invalid draft depth, output length, or temperature')
         token_prompts = [self.tokenizer.encode(prompt) if isinstance(prompt, str) else prompt for prompt in prompts]
-        draft = Eagle3.load(draft_model, device=self.model_runner.kv_cache.device)
-        experiment = Experiment(self.model_runner, draft, len(token_prompts),
-                                max(map(len, token_prompts)), max_tokens, nextn,
+        if any(not prompt for prompt in token_prompts):
+            raise ValueError('prompts must contain at least one token')
+        longest = max(map(len, token_prompts))
+        if longest + max_tokens + nextn > runner.config.max_model_len:
+            raise ValueError('prompt, output and provisional draft exceed the model length')
+        draft = Eagle3.load(draft_model, device=runner.kv_cache.device)
+        experiment = Experiment(runner, draft, len(token_prompts), longest, max_tokens, nextn,
                                 temperature, seed, adaptive=adaptive)
+        # This fixed-batch path writes directly to the shared physical KV pages.
+        self.scheduler.block_manager.clear_prefix_cache()
+        if adaptive:
+            experiment.profile(token_prompts)
+            experiment.generator.manual_seed(seed)
         result = experiment.run(token_prompts)
         return [dict(text=self.tokenizer.decode(tokens), token_ids=tokens,
                       finish_reason='length') for tokens in result['tokens']]
+
     def generate(
         self,
         prompts: list[str] | list[list[int]],

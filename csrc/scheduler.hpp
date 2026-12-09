@@ -138,6 +138,78 @@ public:
         postprocess(batch, tokens, false);
     }
 
+    // Ordinary decode has already reserved the block for the last committed
+    // token. Reserve only the extra pages needed by the verifier's queries.
+    std::vector<int> reserve_speculative(const Batch& batch, const std::vector<int>& requested) {
+        if (batch.size() != requested.size()) {
+            throw std::invalid_argument("one speculative depth per sequence required");
+        }
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            const auto& seq = *batch[i];
+            if (requested[i] < 0 || seq.finished() || seq.is_prefill || seq.total_inflight_tokens ||
+                seq.num_scheduled_tokens != 1 || seq.num_cached_tokens + 1 != seq.num_tokens) {
+                throw std::invalid_argument("speculation requires a scheduled decode row without in-flight work");
+            }
+        }
+        std::vector<int> depths;
+        depths.reserve(batch.size());
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            auto& seq = *batch[i];
+            const int reachable = (std::ssize(seq.block_table) + blocks.free_count()) * block_size_;
+            const int depth = std::max(0, std::min({requested[i], reachable - seq.num_tokens,
+                max_model_len_ - seq.num_tokens - 1, seq.sampling.max_tokens - seq.completion_tokens() - 1}));
+            const int needed = (seq.num_tokens + depth + block_size_ - 1) / block_size_;
+            while (std::ssize(seq.block_table) < needed) {
+                seq.block_table.push_back(blocks.allocate_block());
+            }
+            seq.num_scheduled_tokens = 1 + depth;
+            depths.push_back(depth);
+        }
+        return depths;
+    }
+
+    int commit_speculative(const Batch& batch, const std::vector<std::vector<Token>>& tokens) {
+        if (batch.size() != tokens.size()) {
+            throw std::invalid_argument("one verified token list per sequence required");
+        }
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            const auto& seq = *batch[i];
+            if (seq.is_prefill || seq.total_inflight_tokens || tokens[i].empty() ||
+                std::ssize(tokens[i]) > seq.num_scheduled_tokens ||
+                std::any_of(tokens[i].begin(), tokens[i].end(), [](Token token) { return token < 0; })) {
+                throw std::invalid_argument("verified tokens must fit the scheduled decode queries");
+            }
+        }
+        int committed = 0;
+        for (std::size_t i = 0; i < batch.size(); ++i) {
+            auto& seq = *batch[i];
+            int count = 0;
+            for (Token token : tokens[i]) {
+                if (seq.finished()) {
+                    break;
+                }
+                seq.append_token(token);
+                ++count;
+                if (!seq.sampling.ignore_eos && token == eos_) {
+                    seq.status = SequenceStatus::stopped;
+                } else if (seq.completion_tokens() >= seq.sampling.max_tokens || seq.num_tokens >= max_model_len_) {
+                    seq.status = SequenceStatus::length_capped;
+                }
+            }
+            seq.num_scheduled_tokens = count;
+            blocks.hash_blocks(seq);
+            seq.num_cached_tokens += count;
+            seq.num_scheduled_tokens = 0;
+            const int retained = (seq.num_cached_tokens + block_size_ - 1) / block_size_;
+            while (std::ssize(seq.block_table) > retained) {
+                blocks.unpin(seq.block_table.back());
+                seq.block_table.pop_back();
+            }
+            committed += count;
+        }
+        return committed;
+    }
+
     void postprocess(const Batch& batch, const std::vector<Token>& tokens, bool is_prefill) {
         if (batch.size() != tokens.size()) {
             throw std::invalid_argument("one sampled token per scheduled sequence required");

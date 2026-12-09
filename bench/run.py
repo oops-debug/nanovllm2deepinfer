@@ -11,7 +11,7 @@ from bench.workloads import SCENARIOS
 
 # engine knobs later sections turn; only the ones given on the command line override Config's defaults
 ENGINE_ARGS = {"max_num_seqs": int, "max_num_batched_tokens": int, "gpu_memory_utilization": float, "max_model_len": int,
-               "scheduler_backend": str, "sampler_force_topk": int, "sampler_top_p": float, "zero_overhead_scheduling": lambda s: s.lower() in ("1", "true", "yes"), "prefill_attempt_interval": int, "prefill_watermark": float,
+               "scheduler_backend": str, "sampler_force_topk": int, "sampler_top_p": float, "draft_model": str, "speculative_depth": int, "speculative_adaptive": lambda s: s.lower() in ("1", "true", "yes"), "zero_overhead_scheduling": lambda s: s.lower() in ("1", "true", "yes"), "prefill_attempt_interval": int, "prefill_watermark": float,
                "stop_preempted_request": lambda s: s.lower() in ("1", "true", "yes")}
 
 
