@@ -49,8 +49,8 @@ def check_generation(model, eager):
         atexit.unregister(engine.exit)
         engine.exit()
 
-@pytest.mark.parametrize('eager', [False, True])
-def test_batch_invariant_online_fixed_depth(eager):
+@pytest.mark.parametrize('eager, overlap', [(True, False), (False, False), (True, True), (False, True)])
+def test_batch_invariant_online_fixed_depth(eager, overlap):
     import atexit
 
     from nanovllm import LLM, SamplingParams
@@ -62,7 +62,7 @@ def test_batch_invariant_online_fixed_depth(eager):
     gc.collect()
     torch.cuda.empty_cache()
     engine = LLM(model, scheduler_backend='cpp', batch_invariant=True, enforce_eager=eager,
-                 draft_model=draft, max_num_seqs=64, max_model_len=512,
+                 draft_model=draft, zero_overhead_scheduling=overlap, max_num_seqs=64, max_model_len=512,
                  max_num_batched_tokens=1024, gpu_memory_utilization=.55)
     try:
         prompt = 'Write one sentence about the Pacific Ocean.'
@@ -78,6 +78,7 @@ def test_batch_invariant_online_fixed_depth(eager):
         assert tokens[0] == tokens[1]
         graph = engine.model_runner.speculative.target_graph
         assert graph is None if eager else graph.replays > 0
+        assert bool(engine.model_runner.speculative.overlapped_refreshes) == overlap
     finally:
         atexit.unregister(engine.exit)
         engine.exit()
