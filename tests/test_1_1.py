@@ -149,6 +149,7 @@ def llm():
         atexit.unregister(engine.exit)
         engine.exit()
         torch.cuda.empty_cache()
+        torch.cuda.empty_cache()
 
 
 def test_step_records(llm):
