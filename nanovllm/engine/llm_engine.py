@@ -51,6 +51,8 @@ class LLMEngine:
         self.trace = None
         self.grammar = None
         self._init_step_resources(config.gc_interval_step)
+        if self.model_runner.expert_group is not None:
+            self.scheduler.dp_vote = self.model_runner.dp_vote
         atexit.register(self.exit)
 
     def _init_step_resources(self, gc_interval_step=0):
@@ -201,9 +203,18 @@ class LLMEngine:
                 recomputed_tokens=recomputed_tokens,
                 num_used_blocks=(self.scheduler.block_manager.used_count if getattr(self, 'native_backend', None) is not None
                                  else len(self.scheduler.block_manager.used_block_ids)),
+                step_kind='prefill' if is_prefill else 'decode',
+                vote_us=getattr(self.scheduler, 'vote_us', 0.),
                 **self.model_runner.last_timing,
             )
             self._record_step(record)
+        elif getattr(self.model_runner, 'expert_group', None) is not None:
+            self.model_runner.run_placeholder(is_prefill, release_previous)
+            self._record_step(StepRecord(
+                is_prefill=is_prefill, num_seqs=0, num_tokens=0, wall=perf_counter() - t0,
+                cpu_schedule=t1 - t0, cpu_postprocess=0., vote_us=self.scheduler.vote_us,
+                step_kind='empty_prompt' if is_prefill else 'placeholder', **self.model_runner.last_timing,
+            ))
         else:
             release_previous()
         return self._outputs(finished), num_tokens
@@ -319,8 +330,10 @@ class LLMEngine:
 
     def is_finished(self):
         grammar = getattr(self, 'grammar', None)
-        return (getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
+        idle = (getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
                 and (grammar is None or not (grammar.pending or grammar.failed)))
+        vote = getattr(self.scheduler, 'dp_vote', None)
+        return idle if vote is None else not vote(not idle)
 
     @torch.inference_mode()
     def generate_speculative(self, prompts, draft_model, *, nextn=3, max_tokens=128,

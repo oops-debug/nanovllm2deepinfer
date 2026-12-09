@@ -1,4 +1,5 @@
 from collections import deque
+from time import perf_counter
 
 from nanovllm.config import Config
 from nanovllm.engine.sequence import Sequence, SequenceStatus
@@ -24,6 +25,9 @@ class Scheduler:
         self.recomputed_tokens = 0  # num_tokens of the seqs preempted since the last step (KV thrown away); reset by LLMEngine.step
         self.prefill_attempt_interval = config.prefill_attempt_interval
         self.prefill_watermark = config.prefill_watermark
+        self.dp_vote = None
+        self.vote_us = 0.
+        self.prefill_any_attempt_interval = getattr(config, 'prefill_any_attempt_interval', 100)
         self.stop_preempted_request = config.stop_preempted_request
         self.fork_pairs = []
         self._fork_seed_offset = 0
@@ -132,6 +136,8 @@ class Scheduler:
                 else:
                     queue.rotate(-1)
 
+        if self.dp_vote is not None:
+            return self._schedule_dp()
         if self._want_prefill():
             seqs = self._prefill()
             if seqs:
@@ -144,6 +150,31 @@ class Scheduler:
         seqs = self._decode()
         self.decode_step += 1
         return seqs, False
+
+    def _schedule_dp(self):
+        from nanovllm.engine.parallel_groups import prefill_vote_kind
+
+        self.vote_us = 0.
+
+        def vote(value, *, require_all=False):
+            start = perf_counter()
+            result = self.dp_vote(value, require_all=require_all)
+            self.vote_us += (perf_counter() - start) * 1e6
+            return result
+
+        kind = prefill_vote_kind(self.decode_step, self.prefill_attempt_interval, self.prefill_any_attempt_interval)
+        if kind is not None:
+            bm = self.block_manager
+            want = bool(self.waiting) and (not self.running or
+                   1 - len(bm.free_block_ids) / len(bm.blocks) <= self.prefill_watermark)
+            if vote(want, require_all=kind == 'all'):
+                seqs = self._prefill() if want else []
+                if vote(bool(seqs)):
+                    self.decode_step = 0
+                    return seqs, True
+        self._admit_prompted()
+        self.decode_step += 1
+        return self._decode() if self.running else [], False
 
     def fork(self, parent: Sequence) -> Sequence:
         """A child that shares parent's computed prompt KV, queued in prompted (scheduler.hpp:1061-1120)."""

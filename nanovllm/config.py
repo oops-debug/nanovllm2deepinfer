@@ -26,6 +26,7 @@ class Config:
     kvcache_block_size: int = 256
     num_kvcache_blocks: int = -1
     prefill_attempt_interval: int = 70  # try prefill once every this many decode steps (scheduler.hpp:308)
+    prefill_any_attempt_interval: int = 100
     prefill_watermark: float = 0.9      # and only while KV block usage is at most this (scheduler.hpp:80)
     stop_preempted_request: bool = False  # a preempted request ends as FINISHED_PREEMPTED instead of being recomputed (scheduler.hpp:771)
 
@@ -65,6 +66,8 @@ class Config:
         with open(os.path.join(self.model, 'config.json'), encoding='utf-8') as f:
             raw = json.load(f)
         if self.expert_parallel_size != 1:
+            if self.scheduler_backend != 'python' or min(self.prefill_attempt_interval, self.prefill_any_attempt_interval) < 1:
+                raise ValueError('eager EP requires the Python scheduler and positive vote intervals')
             if (raw.get('model_type') != 'deepseek_v2' or self.moe_backend != 'grouped'
                     or self.mla_cache != 'latent' or self.fp8_attn or self.fp8_mlp
                     or not 2 <= self.expert_parallel_size <= 8

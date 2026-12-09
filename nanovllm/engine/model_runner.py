@@ -68,6 +68,9 @@ class ModelRunner:
 
             self.speculative = SpeculativeRunner(self, config.draft_model, config.speculative_depth)
         self.allocate_kv_cache()
+        if self.expert_group is not None:
+            self.placeholder = Sequence([0])
+            self.placeholder.num_scheduled_tokens = 1
         if config.speculative_adaptive:
             self.speculative.profile_budget()
         if not self.enforce_eager:
@@ -158,9 +161,10 @@ class ModelRunner:
             if self.expert_group is not None:
                 blocks = torch.tensor(config.num_kvcache_blocks, device='cpu')
                 dist.all_reduce(blocks)
-                config.num_kvcache_blocks = even_average_blocks(blocks.item(), config.expert_parallel_size)
+                config.num_kvcache_blocks = even_average_blocks(blocks.item(), config.expert_parallel_size) - 1
             assert config.num_kvcache_blocks > 0
-            self.kv_cache = torch.empty(1, hf_config.num_hidden_layers, config.num_kvcache_blocks, self.block_size, width)
+            pages = config.num_kvcache_blocks + (self.expert_group is not None)
+            self.kv_cache = torch.empty(1, hf_config.num_hidden_layers, pages, self.block_size, width)
             for cache, layer in zip(self.kv_cache[0], self.model.model.layers, strict=True):
                 layer.self_attn.latent_cache = cache
             return
@@ -205,6 +209,16 @@ class ModelRunner:
                 raise ValueError("block table exceeds max_model_len")
             table[i, :n] = seq.block_table
         return self.tables.upload(count)
+
+    def dp_vote(self, value, *, require_all=False):
+        flag = torch.tensor(int(value), device='cpu')
+        dist.all_reduce(flag, op=dist.ReduceOp.MIN if require_all else dist.ReduceOp.MAX)
+        return bool(flag.item())
+
+    def run_placeholder(self, is_prefill, release_previous):
+        placeholder = self.placeholder
+        placeholder.block_table = [self.config.num_kvcache_blocks]
+        self.run([placeholder], is_prefill, pre_sampler_sync=release_previous)
 
     def prepare_prefill(self, seqs: list[Sequence]):
         if len(seqs) > self.config.max_num_seqs:

@@ -16,5 +16,13 @@ def process_groups(dp, ep, cp):
     }
 
 
+def prefill_vote_kind(decode_step, all_interval, any_interval):
+    if decode_step % any_interval == 0:
+        return 'any'
+    if decode_step % all_interval == 0:
+        return 'all'
+    return None
+
+
 def even_average_blocks(total, ranks):
     return total // (2 * ranks) * 2
