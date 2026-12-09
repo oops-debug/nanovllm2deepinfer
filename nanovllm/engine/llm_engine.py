@@ -261,6 +261,23 @@ class LLMEngine:
         return (getattr(self, 'inflight', None) is None and self.scheduler.is_finished()
                 and (grammar is None or not (grammar.pending or grammar.failed)))
 
+    @torch.inference_mode()
+    def generate_speculative(self, prompts, draft_model, *, nextn=3, max_tokens=128,
+                             temperature=0.6, seed=0, adaptive=False):
+        """Run the validated EAGLE path through an existing engine's model runner."""
+        from bench.speculative import Experiment
+        from nanovllm.models.eagle3 import Eagle3
+
+        if not prompts:
+            return []
+        token_prompts = [self.tokenizer.encode(prompt) if isinstance(prompt, str) else prompt for prompt in prompts]
+        draft = Eagle3.load(draft_model, device=self.model_runner.kv_cache.device)
+        experiment = Experiment(self.model_runner, draft, len(token_prompts),
+                                max(map(len, token_prompts)), max_tokens, nextn,
+                                temperature, seed, adaptive=adaptive)
+        result = experiment.run(token_prompts)
+        return [dict(text=self.tokenizer.decode(tokens), token_ids=tokens,
+                      finish_reason='length') for tokens in result['tokens']]
     def generate(
         self,
         prompts: list[str] | list[list[int]],
