@@ -140,7 +140,15 @@ def llm():
     if not torch.cuda.is_available() or not os.path.isdir(MODEL):
         pytest.skip("needs a GPU and Qwen3-0.6B")
     from nanovllm import LLM
-    return LLM(MODEL, enforce_eager=False, max_model_len=4096)
+    import atexit
+
+    engine = LLM(MODEL, enforce_eager=False, max_model_len=4096)
+    try:
+        yield engine
+    finally:
+        atexit.unregister(engine.exit)
+        engine.exit()
+        torch.cuda.empty_cache()
 
 
 def test_step_records(llm):
