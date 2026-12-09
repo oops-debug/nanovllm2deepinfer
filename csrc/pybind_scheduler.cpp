@@ -83,6 +83,7 @@ PYBIND11_MODULE(_scheduler_native, m) {
 
     py::class_<BlockManager>(m, "BlockManager")
         .def_property_readonly("used_count", &BlockManager::used_count)
+        .def("clear_prefix_cache", &BlockManager::clear_prefix_cache)
         .def("deallocate", &BlockManager::deallocate);
     py::class_<Scheduler>(m, "Scheduler")
         .def(py::init<int, int, int, Token, int, int, int, double, bool>())

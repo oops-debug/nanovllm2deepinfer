@@ -227,19 +227,36 @@ class LLMEngine:
     def generate_speculative(self, prompts, draft_model, *, nextn=3, max_tokens=128,
                              temperature=0.6, seed=0, adaptive=False):
         """Run the validated EAGLE path through an existing engine's model runner."""
+        from math import isfinite
+
         from bench.speculative import Experiment
         from nanovllm.models.eagle3 import Eagle3
 
         if not prompts:
             return []
+        runner = self.model_runner
+        if runner.world_size != 1 or not self.is_finished():
+            raise RuntimeError('fixed-batch speculation requires an idle single-rank engine')
+        if not 1 <= nextn <= 32 or max_tokens < 1 or not isfinite(temperature) or temperature < 0:
+            raise ValueError('invalid draft depth, output length, or temperature')
         token_prompts = [self.tokenizer.encode(prompt) if isinstance(prompt, str) else prompt for prompt in prompts]
-        draft = Eagle3.load(draft_model, device=self.model_runner.kv_cache.device)
-        experiment = Experiment(self.model_runner, draft, len(token_prompts),
-                                max(map(len, token_prompts)), max_tokens, nextn,
+        if any(not prompt for prompt in token_prompts):
+            raise ValueError('prompts must contain at least one token')
+        longest = max(map(len, token_prompts))
+        if longest + max_tokens + nextn > runner.config.max_model_len:
+            raise ValueError('prompt, output and provisional draft exceed the model length')
+        draft = Eagle3.load(draft_model, device=runner.kv_cache.device)
+        experiment = Experiment(runner, draft, len(token_prompts), longest, max_tokens, nextn,
                                 temperature, seed, adaptive=adaptive)
+        # This fixed-batch path writes directly to the shared physical KV pages.
+        self.scheduler.block_manager.clear_prefix_cache()
+        if adaptive:
+            experiment.profile(token_prompts)
+            experiment.generator.manual_seed(seed)
         result = experiment.run(token_prompts)
         return [dict(text=self.tokenizer.decode(tokens), token_ids=tokens,
                       finish_reason='length') for tokens in result['tokens']]
+
     def generate(
         self,
         prompts: list[str] | list[list[int]],

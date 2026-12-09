@@ -100,7 +100,7 @@ class Experiment:
     def profile(self, prompts):
         rows = list(range(self.batch))
         first, _, _ = self.prefill(prompts, rows)
-        start = [self.prompt_len] * self.batch
+        start = list(map(len, prompts))
         buckets = tuple(self.batch * width for width in range(1, self.depth + 2))
         samples = []
         for width in range(1, self.depth + 2):
@@ -124,19 +124,27 @@ class Experiment:
             reset_context()
 
     def prefill(self, prompts, rows):
-        ids = self.cache.tensor(prompts)
-        probs, features = self.target(ids.flatten(), rows, [0]*len(rows), [self.prompt_len]*len(rows),
-                                      logits_for_last=True)
+        sizes = list(map(len, prompts))
+        ids = self.cache.tensor([token for prompt in prompts for token in prompt])
+        probs, features = self.target(ids, rows, [0] * len(rows), sizes, logits_for_last=True)
         first = sample(probs, self.generator)
         if self.drafter is None:
             return first, None, None
-        shifted = torch.cat((ids[:, 1:], first[:, None]), dim=1)
-        logits, hidden = self.draft(shifted.flatten(), features, rows, [0]*len(rows), [self.prompt_len]*len(rows))
-        return first, logits[self.prompt_len-1::self.prompt_len].contiguous(), hidden[self.prompt_len-1::self.prompt_len].contiguous()
+        offset = 0
+        ends = []
+        for size in sizes:
+            offset += size
+            ends.append(offset - 1)
+        tails = self.cache.tensor(ends)
+        shifted = ids.roll(-1)
+        shifted.index_copy_(0, tails, first)
+        logits, hidden = self.draft(shifted, features, rows, [0] * len(rows), sizes)
+        return first, logits.index_select(0, tails), hidden.index_select(0, tails)
 
     @torch.inference_mode()
     def run(self, prompts):
         rows = list(range(self.batch))
+        prompt_lengths = list(map(len, prompts))
         committed = [[] for _ in prompts]
         proposed_by_position = [0] * self.depth
         accepted_by_position = [0] * self.depth
@@ -156,7 +164,7 @@ class Experiment:
                 break
             decode_steps += 1
             count = len(rows)
-            starts = [self.prompt_len + len(committed[row]) - 1 for row in rows]
+            starts = [prompt_lengths[row] + len(committed[row]) - 1 for row in rows]
             last = self.cache.tensor([committed[row][-1] for row in rows])
             if self.drafter is None:
                 probs, _ = self.target(last, rows, starts, [1]*count)
