@@ -90,6 +90,15 @@ from nanovllm import LLM, SamplingParams
 
 engine = LLM(sys.argv[1], draft_model=sys.argv[2], scheduler_backend='cpp', enforce_eager=True,
              max_num_seqs=8, max_model_len=512, max_num_batched_tokens=1024, gpu_memory_utilization=.55)
+structured_drafts = []
+verify = engine.model_runner.speculative.verify
+
+def track_verify(batch, depths):
+    structured_drafts.extend(depth for seq, depth in zip(batch, depths)
+                             if seq.seq_id in engine.grammar.matchers)
+    return verify(batch, depths)
+
+engine.model_runner.speculative.verify = track_verify
 schema = SamplingParams(temperature=0, max_tokens=64, json_schema=SCHEMA, n=2)
 plain = SamplingParams(temperature=0, max_tokens=24, ignore_eos=True)
 rows = engine.generate(['Return a JSON answer with the field answer set to yes.', 'Count to four.'],
@@ -99,8 +108,32 @@ for row in (rows[0], rows[2]):
     validate(json.loads(row['text']), SCHEMA)
     assert row['finish_reason'] == 'stop'
 assert len(rows[1]['token_ids']) == 24
-assert sum(step.num_drafted for step in engine.step_records) > 0
+assert sum(structured_drafts) > 0, structured_drafts
 assert not engine.grammar.pending and not engine.grammar.matchers
 assert engine.scheduler.block_manager.used_count == 0
 '''
     subprocess.run([sys.executable, '-c', script, model, draft], check=True, timeout=240)
+
+
+def test_invalid_draft_leaves_committed_matcher_unchanged(matcher):
+    from types import SimpleNamespace
+    from nanovllm.engine.grammar import GrammarRequests
+
+    grammar = GrammarRequests.__new__(GrammarRequests)
+    grammar.matchers = {7: (None, matcher, 0)}
+    seen = []
+
+    def inspect_masks(logits, rows):
+        for index, trial in rows:
+            mask = xgr.allocate_token_bitmask(1, 4)
+            trial.fill_next_token_bitmask(mask)
+            seen.append((index, int(mask[0, 0]) & 0b1111))
+
+    grammar._apply_rows = inspect_masks
+    seq = SimpleNamespace(seq_id=7, completion_token_ids=[])
+    # The valid 'a' advances the trial. A second 'a' is illegal at that position.
+    grammar.apply_speculative_masks(None, [seq], torch.tensor([[0, 0, 2]]), [3])
+    assert seen == [(0, 0b0001), (1, 0b0110)]
+    assert grammar.matchers[7][2] == 0
+    assert matcher.accept_token(0)
+    assert matcher.accept_token(2)
