@@ -4,7 +4,7 @@ import pytest
 
 from nanovllm.engine.stats import RequestRecord, StepRecord
 
-MODEL = os.path.expanduser("~/huggingface/Qwen3-0.6B/")
+MODEL = os.path.expanduser(os.getenv("NANOVLLM_TEST_QWEN3_06B", "~/huggingface/Qwen3-0.6B/"))
 CPU_FIELDS = ["cpu_schedule", "cpu_prepare", "cpu_launch", "cpu_sample_wait", "cpu_postprocess"]
 GPU_FIELDS = ["gpu_forward", "gpu_sample"]
 
