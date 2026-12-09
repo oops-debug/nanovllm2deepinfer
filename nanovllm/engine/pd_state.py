@@ -1,5 +1,7 @@
 """Export/import V2-Lite latent KV at the prefill/decode boundary."""
 
+from time import perf_counter
+
 import torch
 
 from nanovllm.engine.sequence import Sequence, SequenceStatus
@@ -27,7 +29,7 @@ def load_state(cache, page_ids, state):
         cache[:, :, page, :part.size(2)].copy_(part)
 
 
-def prefill_request(engine, prompt, sampling):
+def prefill_request(engine, prompt, sampling, *, timestamp=False):
     runner = engine.model_runner
     if not 0 < len(prompt) < min(runner.config.max_model_len, runner.config.max_num_batched_tokens + 1):
         raise ValueError('prompt does not fit in one prefill')
@@ -39,8 +41,9 @@ def prefill_request(engine, prompt, sampling):
     try:
         seq.num_scheduled_tokens = len(prompt)
         first, = runner.run([seq], True)
+        first_at = perf_counter()
         state = select_state_slice(runner.kv_cache, seq.block_table, len(prompt)).cpu()
-        return first, state
+        return (first, state, first_at) if timestamp else (first, state)
     finally:
         manager.deallocate(seq)
 
