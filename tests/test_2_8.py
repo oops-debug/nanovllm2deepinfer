@@ -117,6 +117,7 @@ def check_online_eagle(adaptive):
         pytest.skip('requires CUDA and Qwen3-8B / EAGLE-3 checkpoints')
     script = '''
 import atexit
+import gc
 import sys
 import torch
 from nanovllm import LLM, SamplingParams
@@ -128,7 +129,8 @@ params = SamplingParams(temperature=1e-8, max_tokens=24, ignore_eos=True)
 results = []
 for checkpoint in (None, draft):
     engine = LLM(model, scheduler_backend='cpp', draft_model=checkpoint, max_num_seqs=8,
-                 gpu_memory_utilization=.55, enforce_eager=True, speculative_adaptive=adaptive and checkpoint is not None)
+                 gpu_memory_utilization=.55, max_model_len=512, max_num_batched_tokens=1024,
+                 enforce_eager=True, speculative_adaptive=adaptive and checkpoint is not None)
     try:
         engine.model_runner.sampler = lambda logits, temps: logits.argmax(-1)
         planned = []
@@ -169,6 +171,10 @@ for checkpoint in (None, draft):
     finally:
         atexit.unregister(engine.exit)
         engine.exit()
+        if adaptive and checkpoint:
+            del runner, original_plan, track_plan
+        del engine
+        gc.collect()
         torch.cuda.empty_cache()
 assert results[0] == results[1]
 assert all(len(row) == 24 for row in results[1])
