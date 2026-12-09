@@ -39,6 +39,8 @@ class Config:
             raise ValueError('invalid sampler top-K or top-p')
         if self.sampler_top_p < 1 and not self.sampler_force_topk:
             raise ValueError('nucleus sampling requires sampler_force_topk')
+        if self.batch_invariant and self.speculative_adaptive:
+            raise ValueError('batch-invariant verification requires a fixed draft depth')
         if self.speculative_adaptive and self.draft_model is None:
             raise ValueError('adaptive speculation requires a draft model')
         if self.draft_model is not None:

@@ -307,6 +307,8 @@ class LLMEngine:
         runner = self.model_runner
         if runner.world_size != 1 or not self.is_finished():
             raise RuntimeError('fixed-batch speculation requires an idle single-rank engine')
+        if adaptive and runner.config.batch_invariant:
+            raise ValueError('batch-invariant verification requires a fixed draft depth')
         if not 1 <= nextn <= 32 or max_tokens < 1 or not isfinite(temperature) or temperature < 0:
             raise ValueError('invalid draft depth, output length, or temperature')
         token_prompts = [self.tokenizer.encode(prompt) if isinstance(prompt, str) else prompt for prompt in prompts]

@@ -3,7 +3,6 @@ from statistics import median
 from time import perf_counter
 
 import torch
-from torch.nn import functional as F
 
 from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
 from nanovllm.layers.verify_triton import verify_compact
@@ -59,7 +58,7 @@ class SpeculativeRunner:
                     start, end = self.verify_events[:2]
                     start.record()
                     hidden, _ = self.runner.model.model(ids, positions, self.feature_layers)
-                    F.linear(hidden, self.runner.model.lm_head.weight)
+                    self.runner.model.lm_head.project(hidden)
                     end.record()
                     end.synchronize()
                     durations.append(start.elapsed_time(end) / 1000)
@@ -182,7 +181,7 @@ class SpeculativeRunner:
         begin.record()
         try:
             hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
-            logits = F.linear(hidden, self.runner.model.lm_head.weight)
+            logits = self.runner.model.lm_head.project(hidden)
         finally:
             reset_context()
         forward_end.record()
