@@ -12,6 +12,34 @@ import torch.distributed as dist
 
 from bench.metrics import summarize_steps
 from nanovllm import LLM, SamplingParams
+from nanovllm.layers.grouped_moe import GroupedExperts
+from nanovllm.utils.context import get_context
+
+
+def route_probe(engine, num_experts, route_steps):
+    """Record global expert counts for the first decode steps on every rank."""
+    modules = {module: name for name, module in engine.model_runner.model.named_modules()
+               if isinstance(module, GroupedExperts)}
+    histograms = {name: [] for name in modules.values()}
+    if not modules or route_steps <= 0:
+        return histograms, []
+
+    rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+    world = engine.model_runner.config.expert_parallel_size
+    local = num_experts // max(world, 1)
+    start = rank * local
+
+    def capture(module, inputs):
+        if get_context().is_prefill or len(histograms[modules[module]]) >= route_steps:
+            return
+        indices = inputs[2]
+        counts = torch.zeros(num_experts, dtype=torch.int64, device=indices.device)
+        counts[start:start + local].scatter_add_(
+            0, indices.flatten().to(torch.int64), torch.ones_like(indices.flatten(), dtype=torch.int64))
+        histograms[modules[module]].append(counts.cpu())
+
+    handles = [module.register_forward_pre_hook(capture) for module in modules]
+    return histograms, handles
 
 
 def main():
@@ -23,6 +51,7 @@ def main():
     parser.add_argument('--output-len', type=int, default=33)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reference', type=Path, help='Compare first-token logits to an EP=1 run')
+    parser.add_argument('--route-steps', type=int, default=8, help='decode steps to record per MoE layer')
     args = parser.parse_args()
     engine = LLM(args.model, enforce_eager=True, mla_cache='latent', moe_backend='grouped',
                  expert_parallel_size=args.expert_parallel_size,
@@ -38,10 +67,15 @@ def main():
     torch.cuda.synchronize()
     if args.expert_parallel_size > 1:
         dist.barrier()
+    num_experts = engine.model_runner.config.hf_config.n_routed_experts
+    histograms, handles = route_probe(engine, num_experts, args.route_steps)
     start = perf_counter()
     result = engine.generate(prompts, params, use_tqdm=False)
     torch.cuda.synchronize()
     duration = perf_counter() - start
+    for handle in handles:
+        handle.remove()
+    routes = {name: [step.tolist() for step in steps] for name, steps in histograms.items()}
     outputs = [row['token_ids'] for row in result]
     assert len(outputs) == args.batch and all(len(row) == args.output_len for row in outputs)
     measured_steps = summarize_steps(engine.step_records)
@@ -55,7 +89,7 @@ def main():
     logits, = captured
     report = dict(rank=rank, size=args.expert_parallel_size, duration_s=duration,
                   blocks=engine.model_runner.kv_cache.size(2), output_tokens=args.batch * args.output_len,
-                  steps=measured_steps, outputs=outputs)
+                  steps=measured_steps, outputs=outputs, routes=routes)
     if args.reference and rank == args.rank_offset:
         reference = torch.load(args.reference, weights_only=True).log_softmax(-1)
         candidate = logits.log_softmax(-1)
