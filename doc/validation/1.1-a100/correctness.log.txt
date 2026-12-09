@@ -1,0 +1,9 @@
+match=32/32  nll=0.490  'The capital of France is' -> ' Paris. The capital of France is also the capital of the Republic of France. The capital of France is also the capital of the European Union. The capital of'
+match=32/32  nll=0.059  'def fibonacci(n):' -> '\n    if n == 0:\n        return 0\n    elif n == 1:\n        return 1\n    else:\n        return fibonacci(n'
+match= 0/32  nll=0.956  'In 1969, Neil Armstrong' -> ' stepped onto the moon, and the first step in the history of human space exploration. The moon is a celestial body that has been studied for a long time.'
+match=32/32  nll=0.451  'The three primary colors are' -> ' red, blue, and yellow. The three secondary colors are red and blue, blue and yellow, and red and yellow. What is the name of the color'
+match= 5/32  nll=0.626  'Water boils at a temperature of' -> ' 100°C at standard atmospheric pressure. What is the temperature in Celsius and Kelvin?\n\nTo solve this problem, we can use the conversion formulas between Celsius'
+match= 7/32  nll=0.736  'To make a cup of tea, first' -> ' you need to prepare a cup of tea, then you need to add a cup of water to the cup, then you need to add a cup of milk to'
+match=32/32  nll=0.376  'The largest planet in our solar system is' -> '...? A. Mercury B. Venus C. Earth D. Mars\nAnswer:\nThe largest planet in our solar system is **Earth**.\n\n**Answer:'
+match=18/32  nll=0.945  'Once upon a time, in a small village,' -> ' there was a man named John. John had a garden that was filled with different types of plants. He wanted to plant more trees in his garden to make it'
+OK

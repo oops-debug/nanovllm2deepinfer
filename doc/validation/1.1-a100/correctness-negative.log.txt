@@ -1,0 +1,12 @@
+match= 0/32  nll=0.843  'The capital of France is' -> ' of France of France of France of France of France of France of France of France of France of France of France of France of France of France of France of France'
+match= 0/32  nll=1.479  'def fibonacci(n):' -> '       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n       \n'
+match= 0/32  nll=0.755  'In 1969, Neil Armstrong' -> ' Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong Armstrong'
+match= 0/32  nll=1.091  'The three primary colors are' -> ' a a a a a a a a a a a a aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa'
+match= 0/32  nll=0.869  'Water boils at a temperature of' -> 'atoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratoratorator'
+match= 0/32  nll=1.559  'To make a cup of tea, first' -> ' to a point a bat at a bat at a bat at a bat at a bat at a bat at a bat at a bat at a bat at a bat'
+match= 0/32  nll=1.033  'The largest planet in our solar system is' -> ' the largest, the, the, the, the, the, the, the, the, the, the, the, the, the, the, the'
+match= 0/32  nll=0.560  'Once upon a time, in a small village,' -> ' in a small village, in a small village, in a small village, in a small village, in a small village, in a small village, in a'
+FAIL mean greedy_match 0.0 < half of golden 24.8
+FAIL mean nll 1.024 > golden 0.565 + 0.3
+2 failure(s)
+exit_status=1
