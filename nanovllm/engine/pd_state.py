@@ -22,12 +22,13 @@ def load_state(cache, page_ids, state):
             or state.dtype != cache.dtype or not hit_tokens
             or len(page_ids) != (hit_tokens + block_size - 1) // block_size):
         raise ValueError('incompatible KV state or destination page table')
-    for index, page in enumerate(page_ids):
-        part = state[:, :, index * block_size:(index + 1) * block_size]
-        cache[:, :, page, :part.size(2)].copy_(part)
+    for layer in range(cache.size(1)):
+        for index, page in enumerate(page_ids):
+            part = state[:, layer, index * block_size:(index + 1) * block_size]
+            cache[:, layer, page, :part.size(1)].copy_(part)
 
 
-def prefill_request(engine, prompt, sampling):
+def prefill_request(engine, prompt, sampling, cached_prefix=None):
     runner = engine.model_runner
     if not 0 < len(prompt) < min(runner.config.max_model_len, runner.config.max_num_batched_tokens + 1):
         raise ValueError('prompt does not fit in one prefill')
@@ -37,7 +38,13 @@ def prefill_request(engine, prompt, sampling):
         raise RuntimeError('prefill has insufficient immediately available KV pages')
     manager.allocate(seq, 0)
     try:
-        seq.num_scheduled_tokens = len(prompt)
+        if cached_prefix is not None:
+            length = cached_prefix.size(2)
+            if length <= 0 or length >= len(prompt) or length % manager.block_size:
+                raise ValueError('cached prefix must contain only complete pages and leave a suffix')
+            load_state(runner.kv_cache, seq.block_table[:length // manager.block_size], cached_prefix)
+            seq.num_cached_tokens = length
+        seq.num_scheduled_tokens = len(prompt) - seq.num_cached_tokens
         first, = runner.run([seq], True)
         state = select_state_slice(runner.kv_cache, seq.block_table, len(prompt)).cpu()
         return first, state
