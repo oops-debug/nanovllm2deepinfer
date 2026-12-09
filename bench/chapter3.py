@@ -11,7 +11,7 @@ from transformers import AutoTokenizer
 from bench.metrics import summarize_requests, summarize_steps
 from bench.run import drive
 from bench.workloads import Request
-from nanovllm import LLM
+from nanovllm import LLM, SamplingParams
 from nanovllm.utils.context import reset_context, set_context
 
 
@@ -86,7 +86,12 @@ def main():
                   bytes_per_token=cache.nbytes // (block_count * page_tokens), capacity_tokens=block_count * page_tokens,
                   model_bytes=model_bytes, gpu_memory_utilization=args.gpu_memory_utilization,
                   hf=compare(ref, full), self_consistency=compare(full[255:], decode[255:]),
-                  greedy=full[-16:].argmax(-1).tolist())
+                  teacher_forced_greedy=full[-16:].argmax(-1).tolist())
+    generated = engine.generate([ids[:255]], SamplingParams(temperature=0., max_tokens=16, ignore_eos=True), use_tqdm=False)
+    report['greedy_continuation'] = dict(prompt_ids=ids[:255], token_ids=generated[0]['token_ids'])
+    assert len(generated[0]['token_ids']) == 16
+    engine.step_records.clear()
+    engine.request_records.clear()
     if args.bf16_reference:
         if args.mode == 'grouped':
             torch.save(full, args.bf16_reference)
