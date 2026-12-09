@@ -24,7 +24,12 @@ def fixed_linear(x, weight, bias=None, *, output_dtype=None):
     width, features = weight.shape
     x = x.contiguous().view(-1, features)
     result = torch.empty((x.shape[0], width), device=x.device, dtype=output_dtype or x.dtype)
-    _linear[(triton.cdiv(x.shape[0], 16), triton.cdiv(width, 64))](
-        x, weight, weight if bias is None else bias, result, x.shape[0], width, features,
-        bias is not None, 16, 64, 32, num_warps=4)
+    # Choose from the weight dimensions alone so batch size cannot change the kernel layout.
+    if width >= 16384:
+        rows_per_tile, columns_per_tile, features_per_tile = 64, 128, 32
+    else:
+        rows_per_tile, columns_per_tile, features_per_tile = 32, 128, 64
+    grid = (triton.cdiv(x.shape[0], rows_per_tile), triton.cdiv(width, columns_per_tile))
+    _linear[grid](x, weight, weight if bias is None else bias, result, x.shape[0], width, features,
+                  bias is not None, rows_per_tile, columns_per_tile, features_per_tile, num_warps=4)
     return result
