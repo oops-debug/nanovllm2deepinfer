@@ -9,7 +9,7 @@ import torch
 from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
-from nanovllm.utils.context import reset_context, set_context
+from nanovllm.utils.context import get_context, reset_context, set_context
 
 
 class SpeculativeRunner:
@@ -41,6 +41,11 @@ class SpeculativeRunner:
         self.inverse[target_ids] = ids.int()
         count = len(model.model.layers)
         self.feature_layers = (2, count // 2, count - 3)
+        self.target_graph = None
+        if not runner.enforce_eager:
+            from nanovllm.engine.speculative_graph import VerificationGraph
+
+            self.target_graph = VerificationGraph(runner, self.feature_layers, self.device)
         self.seed = 0
         self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
 
@@ -209,7 +214,11 @@ class SpeculativeRunner:
         prepared = perf_counter()
         begin.record()
         try:
-            hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
+            if self.target_graph is None:
+                hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
+            else:
+                hidden, features = self.target_graph.forward(
+                    query_ids, positions, get_context(), lengths, [a + b for a, b in zip(starts, lengths)])
             logits = self.runner.model.lm_head.project(hidden)
         finally:
             reset_context()
