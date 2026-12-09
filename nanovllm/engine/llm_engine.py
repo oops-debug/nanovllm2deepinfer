@@ -105,8 +105,10 @@ class LLMEngine:
         if getattr(self, 'overlap', None) is not None and self.inflight is not None:
             previous = self.inflight
             t0 = perf_counter()
-            if self.scheduler.reserve_overlap(previous.seqs):
-                return self._launch_overlap(previous.seqs, t0, perf_counter(), [], 0, [], previous)
+            seqs = self.scheduler.reserve_overlap(previous.seqs)
+            if seqs:
+                finished, self.scheduler.finished = self.scheduler.finished, []
+                return self._launch_overlap(seqs, t0, perf_counter(), [], 0, finished, previous)
             self.flush_inflight()
         t0 = perf_counter()
         seqs, is_prefill = self.scheduler.schedule()

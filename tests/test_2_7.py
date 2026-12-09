@@ -66,3 +66,27 @@ def test_launch_guard_rejects_implicit_sync():
     with pytest.raises(RuntimeError, match='synchronizing CUDA operation'), forbid_cuda_sync():
         x.item()
     assert torch.cuda.get_sync_debug_mode() == previous
+
+
+def test_overlap_compacts_finished_rows_before_previous_decode_completes():
+    cpp = native_scheduler.make_scheduler(config(max_num_batched_tokens=8))
+    seqs = [cpp.add([i, i], native.SamplingScalars(1., 6, False, 1)) for i in (1, 2, 3)]
+    batch, prefill = cpp.schedule()
+    assert prefill and batch == seqs
+    cpp.postprocess(batch, [10, 20, 30], True)
+    batch, prefill = cpp.schedule()
+    assert not prefill
+    cpp.begin_decode(batch)
+    assert cpp.reserve_overlap(batch) == seqs
+    cpp.begin_decode(batch)
+    cpp.complete_decode(batch, [11, 99, 31])
+    live = cpp.reserve_overlap(batch)
+    assert live == [seqs[0], seqs[2]]
+    assert cpp.finished == [seqs[1]]
+    assert cpp.block_manager.used_count >= 3
+    cpp.begin_decode(live)
+    cpp.complete_decode(batch, [12, 88, 32])
+    cpp.block_manager.deallocate(seqs[1])
+    cpp.complete_decode(live, [13, 33])
+    assert seqs[1].completion_token_ids == [20, 99]
+    assert seqs[2].completion_token_ids == [30, 31, 32, 33]
