@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from nanovllm.layers.fp8 import FP8Linear, quantize_activation, quantize_weight, round_activation
+from nanovllm.layers.fp8 import FP8Linear, quantize_activation, quantize_weight, round_activation, swiglu_round_activation
 from nanovllm.layers.grouped_moe import GroupedExperts
 from nanovllm.models.deepseek_v2 import MLP
 
@@ -37,6 +37,11 @@ def test_block_fp8_ampere_correctness_and_storage():
     actual = fp8(x)
     torch.testing.assert_close(actual, expected, atol=.004, rtol=.016)
     assert actual[0].count_nonzero() == 0
+
+    gate_up = torch.randn(129, 320, device='cuda', dtype=torch.bfloat16)
+    gate, up = gate_up.chunk(2, dim=-1)
+    torch.testing.assert_close(swiglu_round_activation(gate_up), round_activation(F.silu(gate) * up),
+                               atol=.002, rtol=.006)
 
     experts = nn.ModuleList(MLP(256, 160).to(device='cuda', dtype=torch.bfloat16) for _ in range(8))
     grouped = GroupedExperts(experts)

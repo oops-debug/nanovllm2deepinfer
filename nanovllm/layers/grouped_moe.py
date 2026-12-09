@@ -101,13 +101,14 @@ class GroupedExperts(nn.Module):
         packed = x[order // indices.size(1)]
         up_scales = getattr(self, 'up_scales', None)
         if up_scales is not None:
-            from nanovllm.layers.fp8 import round_activation
+            from nanovllm.layers.fp8 import round_activation, swiglu_round_activation
 
             packed = round_activation(packed)
-        gate, up = grouped_linear(packed, self.up, starts, tiles, up_scales).chunk(2, -1)
-        hidden = F.silu(gate) * up
-        if up_scales is not None:
-            hidden = round_activation(hidden)
+            gate_up = grouped_linear(packed, self.up, starts, tiles, up_scales)
+            hidden = swiglu_round_activation(gate_up)
+        else:
+            gate, up = grouped_linear(packed, self.up, starts, tiles).chunk(2, -1)
+            hidden = F.silu(gate) * up
         expert_out = grouped_linear(hidden, self.down, starts, tiles, getattr(self, 'down_scales', None))
         routed = torch.empty_like(expert_out)
         routed[order] = expert_out

@@ -31,11 +31,18 @@ def quantize_activation(x):
 
 
 @triton.jit
-def round_activation_kernel(X, Y, WIDTH: tl.constexpr):
+def round_activation_kernel(X, Y, WIDTH: tl.constexpr, SWIGLU: tl.constexpr):
     row = tl.program_id(0)
     col = tl.program_id(1) * 128 + tl.arange(0, 128)
     idx = row * WIDTH + col
-    x = tl.load(X + idx, col < WIDTH, 0).to(tl.float32)
+    if SWIGLU:
+        gate = tl.load(X + row * (2 * WIDTH) + col, col < WIDTH, 0)
+        up = tl.load(X + row * (2 * WIDTH) + WIDTH + col, col < WIDTH, 0)
+        gate_fp32 = gate.to(tl.float32)
+        silu = (gate_fp32 * tl.sigmoid(gate_fp32)).to(gate.dtype)
+        x = (silu.to(tl.float32) * up.to(tl.float32)).to(gate.dtype).to(tl.float32)
+    else:
+        x = tl.load(X + idx, col < WIDTH, 0).to(tl.float32)
     peak = tl.max(tl.abs(x), 0)
     scale = tl.where(peak > 0, peak / 448., 1.)
     normalized = tl.div_rn(x, scale)
@@ -50,7 +57,14 @@ def round_activation(x):
     x = x.contiguous()
     y = torch.empty_like(x)
     width = x.size(-1)
-    round_activation_kernel[(x.numel() // width, triton.cdiv(width, 128))](x, y, width)
+    round_activation_kernel[(x.numel() // width, triton.cdiv(width, 128))](x, y, width, False)
+    return y
+
+def swiglu_round_activation(gate_up):
+    rows, joined_width = gate_up.shape
+    width = joined_width // 2
+    y = gate_up.new_empty((rows, width))
+    round_activation_kernel[(rows, triton.cdiv(width, 128))](gate_up, y, width, True)
     return y
 
 class FP8Linear(nn.Module):
