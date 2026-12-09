@@ -27,6 +27,7 @@ class Config:
     draft_model: str | None = None
     speculative_depth: int = 3
     speculative_adaptive: bool = False
+    speculative_curve_cache: str | None = None
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):

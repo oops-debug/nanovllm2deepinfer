@@ -1,11 +1,12 @@
 from itertools import accumulate
+from pathlib import Path
 from statistics import median
 from time import perf_counter
 
 import torch
 from torch.nn import functional as F
 
-from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget
+from nanovllm.engine.draft_budget import RuntimeCurve, allocate_on_device, choose_budget, load_curve, save_curve
 from nanovllm.layers.verify_triton import verify_compact
 from nanovllm.models.eagle3 import Eagle3
 from nanovllm.utils.context import reset_context, set_context
@@ -15,6 +16,7 @@ class SpeculativeRunner:
     def __init__(self, runner, path, depth):
         self.runner = runner
         self.depth = depth
+        self.curve_cache_hit = False
         self.device = torch.device('cuda', runner.rank)
         self.block_size = runner.block_size
         self.width = (runner.config.max_model_len + self.block_size - 1) // self.block_size
@@ -46,6 +48,20 @@ class SpeculativeRunner:
     def profile_budget(self):
         cap = self.runner.config.max_num_seqs * (self.depth + 1)
         buckets = sorted({1, cap, *(2**i for i in range(cap.bit_length()) if 2**i < cap)})
+        cache = self.runner.config.speculative_curve_cache
+        if cache is not None:
+            cache = Path(cache).expanduser()
+            config = self.runner.config
+            files = sorted(Path(config.model).glob('*.safetensors'))
+            key = dict(version=1, model=str(Path(config.model).resolve()),
+                       weights=[[p.name, p.stat().st_size, p.stat().st_mtime_ns] for p in files],
+                       gpu=torch.cuda.get_device_name(self.device), torch=str(torch.__version__),
+                       dtype=str(self.runner.model.lm_head.weight.dtype), depth=self.depth,
+                       max_model_len=config.max_model_len, buckets=buckets)
+            self.curve = load_curve(cache, key)
+            self.curve_cache_hit = self.curve is not None
+            if self.curve_cache_hit:
+                return
         samples = []
         for total in buckets:
             queries = [self.depth + 1] * (total // (self.depth + 1))
@@ -67,6 +83,8 @@ class SpeculativeRunner:
                 reset_context()
             samples.append(median(durations[1:]))
         self.curve = RuntimeCurve(tuple(buckets), tuple(samples))
+        if cache is not None:
+            save_curve(cache, key, self.curve)
 
     def plan(self, batch):
         if self.curve is None:
