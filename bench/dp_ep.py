@@ -1,0 +1,74 @@
+"""Run aligned V2-Lite request streams with DP attention and sharded experts."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+from random import Random
+from time import perf_counter
+
+import torch
+import torch.distributed as dist
+
+from bench.metrics import summarize_steps
+from nanovllm import LLM, SamplingParams
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--model', required=True)
+    parser.add_argument('--expert-parallel-size', type=int, default=1)
+    parser.add_argument('--rank-offset', type=int, default=0, help='replay the request stream of one DP rank')
+    parser.add_argument('--batch', type=int, default=256)
+    parser.add_argument('--output-len', type=int, default=33)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--reference', type=Path, help='Compare first-token logits to an EP=1 run')
+    args = parser.parse_args()
+    engine = LLM(args.model, enforce_eager=True, mla_cache='latent', moe_backend='grouped',
+                 expert_parallel_size=args.expert_parallel_size,
+                 max_num_seqs=args.batch, max_model_len=512, max_num_batched_tokens=8192,
+                 gpu_memory_utilization=.53)
+    rank = int(os.environ.get('RANK', '0')) + args.rank_offset
+    rng = Random(5100 + rank)
+    prompts = [[rng.randint(0, 10000) for _ in range(16)] for _ in range(args.batch)]
+    params = SamplingParams(temperature=0., max_tokens=args.output_len, ignore_eos=True)
+    engine.generate(prompts[:8], SamplingParams(temperature=0., max_tokens=3, ignore_eos=True), use_tqdm=False)
+    engine.step_records.clear()
+    engine.request_records.clear()
+    torch.cuda.synchronize()
+    if args.expert_parallel_size > 1:
+        dist.barrier()
+    start = perf_counter()
+    result = engine.generate(prompts, params, use_tqdm=False)
+    torch.cuda.synchronize()
+    duration = perf_counter() - start
+    outputs = [row['token_ids'] for row in result]
+    assert len(outputs) == args.batch and all(len(row) == args.output_len for row in outputs)
+    measured_steps = summarize_steps(engine.step_records)
+    captured = []
+    hook = engine.model_runner.model.lm_head.register_forward_hook(
+        lambda module, inputs, logits: captured.append(logits.detach().float().cpu()))
+    try:
+        engine.generate(prompts[:32], SamplingParams(temperature=0., max_tokens=1, ignore_eos=True), use_tqdm=False)
+    finally:
+        hook.remove()
+    logits, = captured
+    report = dict(rank=rank, size=args.expert_parallel_size, duration_s=duration,
+                  blocks=engine.model_runner.kv_cache.size(2), output_tokens=args.batch * args.output_len,
+                  steps=measured_steps, outputs=outputs)
+    if args.reference and rank == args.rank_offset:
+        reference = torch.load(args.reference, weights_only=True).log_softmax(-1)
+        candidate = logits.log_softmax(-1)
+        kl = (reference.exp() * (reference - candidate)).sum(-1).clamp_min(0)
+        report['kl'] = dict(rows=kl.numel(), mean=kl.mean().item(), max=kl.max().item(),
+                            greedy_matches=int((reference.argmax(-1) == candidate.argmax(-1)).sum()))
+        if kl.max().item() > .01:
+            raise ValueError(f'EP first-token KL exceeded tolerance: {kl.max().item()}')
+    args.output.mkdir(parents=True, exist_ok=True)
+    if args.expert_parallel_size == 1:
+        torch.save(logits, args.output / f'rank-{rank}-logits.pt')
+    (args.output / f'rank-{rank}.json').write_text(json.dumps(report) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()

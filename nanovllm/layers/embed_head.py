@@ -13,10 +13,12 @@ class VocabParallelEmbedding(nn.Module):
         self,
         num_embeddings: int,
         embedding_dim: int,
+        *,
+        replicated: bool = False,
     ):
         super().__init__()
-        self.tp_rank = dist.get_rank()
-        self.tp_size = dist.get_world_size()
+        self.tp_rank = 0 if replicated else dist.get_rank()
+        self.tp_size = 1 if replicated else dist.get_world_size()
         assert num_embeddings % self.tp_size == 0
         self.num_embeddings = num_embeddings
         self.num_embeddings_per_partition = self.num_embeddings // self.tp_size
@@ -55,9 +57,11 @@ class ParallelLMHead(VocabParallelEmbedding):
         num_embeddings: int,
         embedding_dim: int,
         bias: bool = False,
+        *,
+        replicated: bool = False,
     ):
         assert not bias
-        super().__init__(num_embeddings, embedding_dim)
+        super().__init__(num_embeddings, embedding_dim, replicated=replicated)
 
     def forward(self, x: torch.Tensor):
         context = get_context()

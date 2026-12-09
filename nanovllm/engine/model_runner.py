@@ -10,6 +10,7 @@ from multiprocessing.shared_memory import SharedMemory
 from nanovllm.config import Config
 from nanovllm.engine.sequence import Sequence
 from nanovllm.engine.input_buffers import InputBuffer
+from nanovllm.engine.parallel_groups import even_average_blocks, process_groups
 from nanovllm.models.qwen3 import Qwen3ForCausalLM
 from nanovllm.layers.sampler import Sampler
 from nanovllm.utils.context import set_context, get_context, reset_context
@@ -28,14 +29,21 @@ class ModelRunner:
         self.event = event
 
         rendezvous = os.environ.get("NANOVLLM_RENDEZVOUS", "tcp://localhost:2333")
-        dist.init_process_group("nccl", rendezvous, world_size=self.world_size, rank=rank)
-        torch.cuda.set_device(rank)
+        self.expert_group = None
+        if config.expert_parallel_size > 1:
+            torch.cuda.set_device(int(os.environ['LOCAL_RANK']))
+            dist.init_process_group('gloo', world_size=config.expert_parallel_size)
+            ranks = process_groups(config.expert_parallel_size, config.expert_parallel_size, 1)['ep'][0]
+            self.expert_group = dist.new_group(ranks, backend='nccl')
+        else:
+            dist.init_process_group("nccl", rendezvous, world_size=self.world_size, rank=rank)
+            torch.cuda.set_device(rank)
         default_dtype = torch.get_default_dtype()
         torch.set_default_dtype(hf_config.dtype)
         torch.set_default_device("cuda")
         if hf_config.model_type == 'deepseek_v2':
             from nanovllm.models.deepseek_v2 import V2ForCausalLM
-            self.model = V2ForCausalLM(hf_config, config.max_model_len, config.mla_cache)
+            self.model = V2ForCausalLM(hf_config, config.max_model_len, config.mla_cache, self.expert_group)
         else:
             self.model = Qwen3ForCausalLM(hf_config)
         load_model(self.model, config.model)
@@ -147,6 +155,10 @@ class ModelRunner:
             width = hf_config.kv_lora_rank + hf_config.qk_rope_head_dim
             block_bytes = hf_config.num_hidden_layers * self.block_size * width * hf_config.dtype.itemsize
             config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - peak + current) // block_bytes
+            if self.expert_group is not None:
+                blocks = torch.tensor(config.num_kvcache_blocks, device='cpu')
+                dist.all_reduce(blocks)
+                config.num_kvcache_blocks = even_average_blocks(blocks.item(), config.expert_parallel_size)
             assert config.num_kvcache_blocks > 0
             self.kv_cache = torch.empty(1, hf_config.num_hidden_layers, config.num_kvcache_blocks, self.block_size, width)
             for cache, layer in zip(self.kv_cache[0], self.model.model.layers, strict=True):
@@ -168,7 +180,7 @@ class ModelRunner:
         tokens = max(config.max_num_batched_tokens, config.max_num_seqs)
         seqs = config.max_num_seqs
         blocks = (config.max_model_len + self.block_size - 1) // self.block_size
-        device = torch.device("cuda", self.rank)
+        device = torch.device("cuda", torch.cuda.current_device())
         self.input_ids = InputBuffer((tokens,), torch.int64, device)
         self.input_positions = InputBuffer((tokens,), torch.int64, device)
         self.slots = InputBuffer((tokens,), torch.int32, device)

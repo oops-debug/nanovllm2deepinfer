@@ -19,6 +19,7 @@ class Config:
     max_model_len: int = 4096
     gpu_memory_utilization: float = 0.9
     tensor_parallel_size: int = 1
+    expert_parallel_size: int = 1
     enforce_eager: bool = False
     hf_config: AutoConfig | None = None
     eos: int = -1
@@ -63,10 +64,16 @@ class Config:
         assert 1 <= self.tensor_parallel_size <= 8
         with open(os.path.join(self.model, 'config.json'), encoding='utf-8') as f:
             raw = json.load(f)
+        if self.expert_parallel_size != 1:
+            if (raw.get('model_type') != 'deepseek_v2' or self.moe_backend != 'grouped'
+                    or self.mla_cache != 'latent' or self.fp8_attn or self.fp8_mlp
+                    or not 2 <= self.expert_parallel_size <= 8
+                    or raw['n_routed_experts'] % self.expert_parallel_size):
+                raise ValueError('EP requires evenly sharded V2-Lite BF16 latent/grouped experts')
         if raw.get('model_type') == 'deepseek_v2':
             if (self.tensor_parallel_size != 1 or not self.enforce_eager or self.zero_overhead_scheduling
                     or self.draft_model or self.batch_invariant):
-                raise ValueError('DeepSeek-V2-Lite requires eager single-card execution')
+                raise ValueError('DeepSeek-V2-Lite requires eager execution and TP=1')
             raw['dtype'] = getattr(torch, raw.get('torch_dtype', 'bfloat16'))
             self.hf_config = SimpleNamespace(**raw)
         else:

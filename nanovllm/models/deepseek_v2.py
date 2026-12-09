@@ -139,10 +139,17 @@ class MLP(nn.Module):
 
 
 class MoE(nn.Module):
-    def __init__(self, cfg):
+    def __init__(self, cfg, expert_group=None):
         super().__init__()
         self.gate = nn.Linear(cfg.hidden_size, cfg.n_routed_experts, bias=False)
-        self.experts = nn.ModuleList(MLP(cfg.hidden_size, cfg.moe_intermediate_size) for _ in range(cfg.n_routed_experts))
+        self.expert_group = expert_group
+        size = 1 if expert_group is None else expert_group.size()
+        rank = 0 if expert_group is None else expert_group.rank()
+        self.num_local_experts = cfg.n_routed_experts // size
+        start = rank * self.num_local_experts
+        local = [MLP(cfg.hidden_size, cfg.moe_intermediate_size) for _ in range(self.num_local_experts)]
+        self.experts = (nn.ModuleList(local) if expert_group is None else
+                        nn.ModuleDict({str(start + i): expert for i, expert in enumerate(local)}))
         self.shared_experts = MLP(cfg.hidden_size, cfg.moe_intermediate_size * cfg.n_shared_experts)
         self.top_k = cfg.num_experts_per_tok
         self.normalize = cfg.norm_topk_prob
@@ -160,7 +167,14 @@ class MoE(nn.Module):
     def forward(self, x):
         weights, indices = self.route(x)
         if hasattr(self, 'grouped'):
-            return self.grouped(x, weights, indices) + self.shared_experts(x)
+            if self.expert_group is not None:
+                from nanovllm.layers.expert_parallel import expert_parallel_forward
+
+                routed = expert_parallel_forward(x, weights, indices, self.grouped,
+                                                 self.num_local_experts, self.expert_group)
+            else:
+                routed = self.grouped(x, weights, indices)
+            return routed + self.shared_experts(x)
         routed = torch.empty((*indices.shape, x.size(-1)), dtype=x.dtype, device=x.device)
         for expert_id, expert in enumerate(self.experts):
             rows, slots = torch.where(indices == expert_id)
@@ -171,11 +185,11 @@ class MoE(nn.Module):
 
 
 class DecoderLayer(nn.Module):
-    def __init__(self, cfg, max_len, idx):
+    def __init__(self, cfg, max_len, idx, expert_group=None):
         super().__init__()
         self.self_attn = V2Attention(cfg, max_len)
         use_moe = cfg.n_routed_experts and idx >= cfg.first_k_dense_replace and idx % cfg.moe_layer_freq == 0
-        self.mlp = MoE(cfg) if use_moe else MLP(cfg.hidden_size, cfg.intermediate_size)
+        self.mlp = MoE(cfg, expert_group) if use_moe else MLP(cfg.hidden_size, cfg.intermediate_size)
         self.input_layernorm = RMSNorm(cfg.hidden_size, cfg.rms_norm_eps)
         self.post_attention_layernorm = RMSNorm(cfg.hidden_size, cfg.rms_norm_eps)
 
@@ -185,10 +199,10 @@ class DecoderLayer(nn.Module):
 
 
 class V2Model(nn.Module):
-    def __init__(self, cfg, max_len):
+    def __init__(self, cfg, max_len, expert_group=None):
         super().__init__()
         self.embed_tokens = nn.Embedding(cfg.vocab_size, cfg.hidden_size)
-        self.layers = nn.ModuleList(DecoderLayer(cfg, max_len, i) for i in range(cfg.num_hidden_layers))
+        self.layers = nn.ModuleList(DecoderLayer(cfg, max_len, i, expert_group) for i in range(cfg.num_hidden_layers))
         self.norm = RMSNorm(cfg.hidden_size, cfg.rms_norm_eps)
 
     def forward(self, input_ids, positions):
@@ -199,16 +213,21 @@ class V2Model(nn.Module):
 
 
 class V2ForCausalLM(nn.Module):
-    def __init__(self, cfg, max_len, cache_layout):
+    def __init__(self, cfg, max_len, cache_layout, expert_group=None):
         super().__init__()
         if cfg.q_lora_rank is not None or cfg.topk_method != 'greedy' or cfg.scoring_func != 'softmax':
             raise ValueError('only DeepSeek-V2-Lite architecture is supported')
-        self.model = V2Model(cfg, max_len)
+        self.model = V2Model(cfg, max_len, expert_group)
+        self.expert_bounds = None
+        if expert_group is not None:
+            local_count = cfg.n_routed_experts // expert_group.size()
+            start = expert_group.rank() * local_count
+            self.expert_bounds = (start, start + local_count)
         if cache_layout not in ('expanded', 'latent'):
             raise ValueError('mla_cache must be expanded or latent')
         for layer in self.model.layers:
             layer.self_attn.use_latent = cache_layout == 'latent'
-        self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size)
+        self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size, replicated=expert_group is not None)
 
     def configure_experts(self, backend):
         if backend not in ('grouped', 'loop'):
@@ -218,7 +237,10 @@ class V2ForCausalLM(nn.Module):
 
             for layer in self.model.layers:
                 if isinstance(layer.mlp, MoE):
-                    layer.mlp.grouped = GroupedExperts(layer.mlp.experts)
+                    experts = layer.mlp.experts
+                    if isinstance(experts, nn.ModuleDict):
+                        experts = list(experts.values())
+                    layer.mlp.grouped = GroupedExperts(experts)
                     del layer.mlp.experts
 
     def configure_fp8(self, attention, mlp):
