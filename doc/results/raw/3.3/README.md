@@ -1,0 +1,133 @@
+# 3.3 A100 服务器实验记录
+
+归档对应 `validation/3.3` 的验证快照 `1d05bb9`，收录 118 个文件。
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf a100-3.3-server-records.tar.gz
+```
+
+- `a100-later/` 下的相对路径来自服务器的 `/local/liujiale`。
+- 大型 HF/BF16 `.pt` 参考张量仍存放在服务器原实验目录。压缩包保留 JSON 数值对照和复跑脚本。
+- `ch3-perf/out/` 的早期 decode 试跑含步数截停。完整结果在 `full-a100/`。
+
+## 文件清单
+
+- `a100-later/ch3-final.sh`
+- `a100-later/ch3-full.log`
+- `a100-later/ch3-full.sh`
+- `a100-later/ch3-matrix.sh`
+- `a100-later/ch3-mini.log`
+- `a100-later/ch3-mini.sh`
+- `a100-later/ch3-official.sh`
+- `a100-later/ch3-perf-all.log`
+- `a100-later/ch3-perf.sh`
+- `a100-later/ch3-perf/out/decode-fp8-attn.json`
+- `a100-later/ch3-perf/out/decode-fp8-attn.log`
+- `a100-later/ch3-perf/out/decode-fp8-mlp.json`
+- `a100-later/ch3-perf/out/decode-fp8-mlp.log`
+- `a100-later/ch3-perf/out/decode-fp8.json`
+- `a100-later/ch3-perf/out/decode-fp8.log`
+- `a100-later/ch3-perf/out/decode-grouped.json`
+- `a100-later/ch3-perf/out/decode-grouped.log`
+- `a100-later/ch3-perf/out/decode-latent.json`
+- `a100-later/ch3-perf/out/decode-latent.log`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8-attn.json`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8-attn.log`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8-mlp.json`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8-mlp.log`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8.json`
+- `a100-later/ch3-perf/out/full-a100/decode-fp8.log`
+- `a100-later/ch3-perf/out/full-a100/decode-grouped.json`
+- `a100-later/ch3-perf/out/full-a100/decode-grouped.log`
+- `a100-later/ch3-perf/out/full-a100/decode-latent.json`
+- `a100-later/ch3-perf/out/full-a100/decode-latent.log`
+- `a100-later/ch3-perf/out/full-a100/fp8-golden.json`
+- `a100-later/ch3-perf/out/full-a100/fp8-golden.log`
+- `a100-later/ch3-perf/out/full-a100/hardware.txt`
+- `a100-later/ch3-perf/out/full-a100/matrix.log`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8-attn.json`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8-attn.log`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8-mlp.json`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8-mlp.log`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8.json`
+- `a100-later/ch3-perf/out/full-a100/prefill-fp8.log`
+- `a100-later/ch3-perf/out/full-a100/prefill-grouped.json`
+- `a100-later/ch3-perf/out/full-a100/prefill-grouped.log`
+- `a100-later/ch3-perf/out/full-a100/prefill-latent.json`
+- `a100-later/ch3-perf/out/full-a100/prefill-latent.log`
+- `a100-later/ch3-perf/out/profile-a100/prefill-fp8.json`
+- `a100-later/ch3-perf/out/profile-a100/prefill-fp8.log`
+- `a100-later/ch3-perf/out/profile-a100/prefill-fp8.nsys-rep`
+- `a100-later/ch3-perf/out/profile-a100/prefill-fp8.sqlite`
+- `a100-later/ch3-perf/out/profile-a100/prefill-fp8_cuda_gpu_kern_sum.csv`
+- `a100-later/ch3-perf/out/profile-a100/prefill-grouped.json`
+- `a100-later/ch3-perf/out/profile-a100/prefill-grouped.log`
+- `a100-later/ch3-perf/out/profile-a100/prefill-grouped.nsys-rep`
+- `a100-later/ch3-perf/out/profile-a100/prefill-grouped.sqlite`
+- `a100-later/ch3-perf/out/profile-a100/prefill-grouped_cuda_gpu_kern_sum.csv`
+- `a100-later/ch3-perf/run-a100-full.sh`
+- `a100-later/ch3-perf/run-a100-golden.sh`
+- `a100-later/ch3-perf/run-a100-profile.sh`
+- `a100-later/ch3-publish.sh`
+- `a100-later/ch33-final-regression.log`
+- `a100-later/ch33-regression-complete.log`
+- `a100-later/ch33-regression.log`
+- `a100-later/v2-fp8/out/chapter3/expanded.json`
+- `a100-later/v2-fp8/out/chapter3/fp8-attn.json`
+- `a100-later/v2-fp8/out/chapter3/fp8-mlp.json`
+- `a100-later/v2-fp8/out/chapter3/fp8.json`
+- `a100-later/v2-fp8/out/chapter3/grouped.json`
+- `a100-later/v2-fp8/out/chapter3/hf.json`
+- `a100-later/v2-fp8/out/chapter3/latent.json`
+- `a100-later/v2-fp8/out/mini-v2/config.json`
+- `a100-later/v2-fp8/out/mini-v2/expanded.json`
+- `a100-later/v2-fp8/out/mini-v2/fp8-attn.json`
+- `a100-later/v2-fp8/out/mini-v2/fp8-mlp.json`
+- `a100-later/v2-fp8/out/mini-v2/fp8.json`
+- `a100-later/v2-fp8/out/mini-v2/grouped.json`
+- `a100-later/v2-fp8/out/mini-v2/hf.json`
+- `a100-later/v2-fp8/out/mini-v2/latent.json`
+- `a100-later/v2-matrix/out/chapter3/fp8-attn.json`
+- `a100-later/v2-matrix/out/chapter3/fp8-attn.log`
+- `a100-later/v2-matrix/out/chapter3/fp8-mlp.json`
+- `a100-later/v2-matrix/out/chapter3/fp8-mlp.log`
+- `a100-later/v2-matrix/out/chapter3/fp8.json`
+- `a100-later/v2-matrix/out/chapter3/fp8.log`
+- `a100-later/v2-matrix/out/chapter3/grouped.json`
+- `a100-later/v2-matrix/out/chapter3/grouped.log`
+- `a100-later/v2-matrix/out/chapter3/latent.json`
+- `a100-later/v2-matrix/out/chapter3/latent.log`
+- `a100-later/v2-matrix/out/final/expanded.json`
+- `a100-later/v2-matrix/out/final/expanded.log`
+- `a100-later/v2-matrix/out/final/fp8.json`
+- `a100-later/v2-matrix/out/final/fp8.log`
+- `a100-later/v2-matrix/out/final/grouped.json`
+- `a100-later/v2-matrix/out/final/grouped.log`
+- `a100-later/v2-matrix/out/final/hf.json`
+- `a100-later/v2-matrix/out/final/latent.json`
+- `a100-later/v2-matrix/out/final/latent.log`
+- `a100-later/v2-matrix/out/official/expanded.json`
+- `a100-later/v2-matrix/out/official/expanded.log`
+- `a100-later/v2-matrix/out/official/fp8-attn.json`
+- `a100-later/v2-matrix/out/official/fp8-attn.log`
+- `a100-later/v2-matrix/out/official/fp8-mlp.json`
+- `a100-later/v2-matrix/out/official/fp8-mlp.log`
+- `a100-later/v2-matrix/out/official/fp8.json`
+- `a100-later/v2-matrix/out/official/fp8.log`
+- `a100-later/v2-matrix/out/official/grouped.json`
+- `a100-later/v2-matrix/out/official/grouped.log`
+- `a100-later/v2-matrix/out/official/latent.json`
+- `a100-later/v2-matrix/out/official/latent.log`
+- `a100-later/v2-matrix/out/publish/expanded.json`
+- `a100-later/v2-matrix/out/publish/expanded.log`
+- `a100-later/v2-matrix/out/publish/fp8-attn.json`
+- `a100-later/v2-matrix/out/publish/fp8-attn.log`
+- `a100-later/v2-matrix/out/publish/fp8-mlp.json`
+- `a100-later/v2-matrix/out/publish/fp8-mlp.log`
+- `a100-later/v2-matrix/out/publish/fp8.json`
+- `a100-later/v2-matrix/out/publish/fp8.log`
+- `a100-later/v2-matrix/out/publish/grouped.json`
+- `a100-later/v2-matrix/out/publish/grouped.log`
+- `a100-later/v2-matrix/out/publish/latent.json`
+- `a100-later/v2-matrix/out/publish/latent.log`
