@@ -16,3 +16,16 @@
 - `results/eplb-shuffle/rank-6.json`
 - `results/eplb-shuffle.log`
 - `results/eplb-shuffle-inference-mode-failure.log`
+
+补测包 `a100-5.4-followup.tar.gz`
+
+- `results/eplb-live/`
+- `results/eplb-live/rank-1.json`
+- `results/eplb-live/rank-5.json`
+- `results/eplb-live/rank-3.json`
+- `results/eplb-live/rank-0.json`
+- `results/eplb-live/rank-4.json`
+- `results/eplb-live/rank-7.json`
+- `results/eplb-live/rank-2.json`
+- `results/eplb-live/rank-6.json`
+- `results/eplb-live.log`
