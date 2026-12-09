@@ -6,6 +6,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from flash_attn import flash_attn_varlen_func
+from nanovllm.utils.context import get_context
 from nanovllm.layers.attention import Attention
 from nanovllm.layers.embed_head import ParallelLMHead
 
@@ -75,13 +77,53 @@ class V2Attention(nn.Module):
         k, v = self.kv_b_proj(latent).view(-1, self.heads, self.nope + self.value).split((self.nope, self.value), -1)
         return torch.cat((k, rope.expand(-1, self.heads, -1)), -1), F.pad(v, (0, self.nope + self.rope - self.value))
 
+    def attend_latent(self, q, qr, positions, ctx):
+        cache = self.latent_cache
+        page_size = cache.size(1)
+        nk = torch.arange(ctx.block_tables.size(1) * page_size, device=q.device)
+        if ctx.is_prefill:
+            q_lengths = ctx.cu_seqlens_q.diff()
+            rows = torch.repeat_interleave(torch.arange(q_lengths.numel(), device=q.device), q_lengths, output_size=q.size(0))
+        else:
+            rows = torch.arange(q.size(0), device=q.device)
+        wk, wv = self.kv_b_proj.weight.view(self.heads, self.nope + self.value, self.rank).split((self.nope, self.value), 1)
+        absorbed = torch.cat((torch.einsum('thd,hdr->thr', q, wk), qr), -1)
+        outputs = []
+        # Bound the gather workspace. Prefix hits use the same causal mask as decode.
+        for start in range(0, q.size(0), 8):
+            stop = start + 8
+            pages = ctx.block_tables[rows[start:stop]].long().clamp_min(0)
+            gathered = cache[pages].flatten(1, 2)
+            scores = torch.bmm(absorbed[start:stop], gathered.transpose(1, 2)).float() * self.scale
+            scores.masked_fill_(nk[None, None] > positions[start:stop, None, None], -torch.inf)
+            # Unused pages can contain NaN or Inf. Mask their values before GEMM as well.
+            values = gathered[..., :self.rank].masked_fill(nk[None, :, None] > positions[start:stop, None, None], 0)
+            outputs.append(torch.bmm(scores.softmax(-1).to(q.dtype), values))
+        return torch.einsum('thr,hdr->thd', torch.cat(outputs), wv)
+
     def forward(self, x, positions):
         q, qr = self.q_proj(x).view(-1, self.heads, self.nope + self.rope).split((self.nope, self.rope), -1)
         latent, kr = self.kv_a_proj_with_mqa(x).split((self.rank, self.rope), -1)
         qr, kr = self.rotary(qr, positions), self.rotary(kr[:, None], positions)
         latent = self.kv_a_layernorm(latent)
-        k, v = self.expand(latent, kr)
-        y = self.attn(torch.cat((q, qr), -1), k, v)[..., :self.value]
+        ctx = get_context()
+        if getattr(self, 'use_latent', False):
+            if hasattr(self, 'latent_cache'):
+                slots = ctx.slot_mapping.long()
+                self.latent_cache.view(-1, self.rank + self.rope).index_copy_(
+                    0, slots, torch.cat((latent, kr[:, 0]), -1),
+                )
+            if ctx.is_prefill and ctx.block_tables is None:
+                k, v = self.expand(latent, kr)
+                y = flash_attn_varlen_func(
+                    torch.cat((q, qr), -1), k, v, ctx.cu_seqlens_q, ctx.cu_seqlens_k,
+                    ctx.max_seqlen_q, ctx.max_seqlen_k, softmax_scale=self.scale, causal=True,
+                )[..., :self.value]
+            else:
+                y = self.attend_latent(q, qr, positions, ctx)
+        else:
+            k, v = self.expand(latent, kr)
+            y = self.attn(torch.cat((q, qr), -1), k, v)[..., :self.value]
         return self.o_proj(y.reshape(-1, self.heads * self.value))
 
 
@@ -155,11 +197,15 @@ class V2Model(nn.Module):
 
 
 class V2ForCausalLM(nn.Module):
-    def __init__(self, cfg, max_len):
+    def __init__(self, cfg, max_len, cache_layout):
         super().__init__()
         if cfg.q_lora_rank is not None or cfg.topk_method != 'greedy' or cfg.scoring_func != 'softmax':
             raise ValueError('only DeepSeek-V2-Lite architecture is supported')
         self.model = V2Model(cfg, max_len)
+        if cache_layout not in ('expanded', 'latent'):
+            raise ValueError('mla_cache must be expanded or latent')
+        for layer in self.model.layers:
+            layer.self_attn.use_latent = cache_layout == 'latent'
         self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size)
 
     def forward(self, input_ids, positions):

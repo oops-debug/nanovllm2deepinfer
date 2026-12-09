@@ -10,6 +10,7 @@ from transformers import AutoConfig
 @dataclass(slots=True)
 class Config:
     model: str
+    mla_cache: str = 'latent'
     max_num_batched_tokens: int = 16384
     max_num_seqs: int = 512
     max_model_len: int = 4096

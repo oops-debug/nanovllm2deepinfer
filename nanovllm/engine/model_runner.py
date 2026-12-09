@@ -33,7 +33,7 @@ class ModelRunner:
         torch.set_default_device("cuda")
         if hf_config.model_type == 'deepseek_v2':
             from nanovllm.models.deepseek_v2 import V2ForCausalLM
-            self.model = V2ForCausalLM(hf_config, config.max_model_len)
+            self.model = V2ForCausalLM(hf_config, config.max_model_len, config.mla_cache)
         else:
             self.model = Qwen3ForCausalLM(hf_config)
         load_model(self.model, config.model)
@@ -135,6 +135,15 @@ class ModelRunner:
         head_dim = getattr(hf_config, "head_dim", hf_config.hidden_size // hf_config.num_attention_heads)
         if hf_config.model_type == 'deepseek_v2':
             head_dim = hf_config.qk_nope_head_dim + hf_config.qk_rope_head_dim
+        if hf_config.model_type == 'deepseek_v2' and config.mla_cache == 'latent':
+            width = hf_config.kv_lora_rank + hf_config.qk_rope_head_dim
+            block_bytes = hf_config.num_hidden_layers * self.block_size * width * hf_config.dtype.itemsize
+            config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - peak + current) // block_bytes
+            assert config.num_kvcache_blocks > 0
+            self.kv_cache = torch.empty(1, hf_config.num_hidden_layers, config.num_kvcache_blocks, self.block_size, width)
+            for cache, layer in zip(self.kv_cache[0], self.model.model.layers, strict=True):
+                layer.self_attn.latent_cache = cache
+            return
         block_bytes = 2 * hf_config.num_hidden_layers * self.block_size * num_kv_heads * head_dim * hf_config.dtype.itemsize
         config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - peak + current) // block_bytes
         assert config.num_kvcache_blocks > 0
