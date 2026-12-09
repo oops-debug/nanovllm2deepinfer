@@ -37,6 +37,8 @@ class ModelRunner:
         else:
             self.model = Qwen3ForCausalLM(hf_config)
         load_model(self.model, config.model)
+        if hf_config.model_type == 'deepseek_v2':
+            self.model.configure_experts(config.moe_backend)
         if config.batch_invariant:
             from nanovllm.layers.attention import Attention
             from nanovllm.layers.embed_head import ParallelLMHead

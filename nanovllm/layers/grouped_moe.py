@@ -1,0 +1,62 @@
+"""Single-GPU BF16 grouped expert GEMM for SM80 and newer."""
+
+import torch
+import triton
+import triton.language as tl
+from torch import nn
+from torch.nn import functional as F
+
+
+@triton.jit
+def grouped_nt(X, W, Y, Starts, N: tl.constexpr, K: tl.constexpr,
+               M: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
+    expert, tile, col = tl.program_id(0), tl.program_id(1), tl.program_id(2)
+    lo, hi = tl.load(Starts + expert), tl.load(Starts + expert + 1)
+    if lo + tile * M < hi:
+        rows = lo + tile * M + tl.arange(0, M)
+        cols = col * BN + tl.arange(0, BN)
+        depth = tl.arange(0, BK)
+        accum = tl.zeros((M, BN), tl.float32)
+        for step in range(tl.cdiv(K, BK)):
+            k = step * BK + depth
+            a = tl.load(X + rows[:, None] * K + k[None, :], (rows[:, None] < hi) & (k[None, :] < K), 0)
+            b = tl.load(W + (expert * N + cols[None, :]) * K + k[:, None], (cols[None, :] < N) & (k[:, None] < K), 0)
+            accum = tl.dot(a, b, accum)
+        tl.store(Y + rows[:, None] * N + cols[None, :], accum, (rows[:, None] < hi) & (cols[None, :] < N))
+
+
+def grouped_linear(x, w, starts, max_rows):
+    experts, out, width = w.shape
+    y = torch.empty((x.size(0), out), device=x.device, dtype=x.dtype)
+    grouped_nt[(experts, triton.cdiv(max_rows, 16), triton.cdiv(out, 64))](x, w, y, starts, out, width, 16, 64, 32)
+    return y
+
+
+class GroupedExperts(nn.Module):
+    def __init__(self, experts):
+        super().__init__()
+        first = experts[0]
+        width = first.gate_proj.in_features
+        inter = first.gate_proj.out_features
+        opts = dict(device=first.gate_proj.weight.device, dtype=first.gate_proj.weight.dtype)
+        self.up = nn.Parameter(torch.empty(len(experts), inter * 2, width, **opts), requires_grad=False)
+        self.down = nn.Parameter(torch.empty(len(experts), width, inter, **opts), requires_grad=False)
+        with torch.no_grad():
+            for i, expert in enumerate(experts):
+                self.up[i, :inter].copy_(expert.gate_proj.weight)
+                self.up[i, inter:].copy_(expert.up_proj.weight)
+                self.down[i].copy_(expert.down_proj.weight)
+
+    def forward(self, x, weights, indices):
+        order = indices.flatten().argsort(stable=True)
+        sorted_experts = indices.flatten()[order]
+        # Search sorted routes for each expert's row interval. One CPU sync sizes the grid.
+        boundaries = torch.arange(self.up.size(0) + 1, device=x.device, dtype=indices.dtype)
+        starts = torch.searchsorted(sorted_experts, boundaries, out_int32=True)
+        max_rows = int(starts.diff().max())
+        packed = x[order // indices.size(1)]
+        gate, up = grouped_linear(packed, self.up, starts, max_rows).chunk(2, -1)
+        expert_out = grouped_linear(F.silu(gate) * up, self.down, starts, max_rows)
+        routed = torch.empty_like(expert_out)
+        routed[order] = expert_out
+        return (routed.view(*indices.shape, x.size(-1)).float() * weights[..., None]).sum(1).to(x.dtype)

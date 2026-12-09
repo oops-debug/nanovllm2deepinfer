@@ -159,6 +159,8 @@ class MoE(nn.Module):
 
     def forward(self, x):
         weights, indices = self.route(x)
+        if hasattr(self, 'grouped'):
+            return self.grouped(x, weights, indices) + self.shared_experts(x)
         routed = torch.empty((*indices.shape, x.size(-1)), dtype=x.dtype, device=x.device)
         for expert_id, expert in enumerate(self.experts):
             rows, slots = torch.where(indices == expert_id)
@@ -207,6 +209,17 @@ class V2ForCausalLM(nn.Module):
         for layer in self.model.layers:
             layer.self_attn.use_latent = cache_layout == 'latent'
         self.lm_head = ParallelLMHead(cfg.vocab_size, cfg.hidden_size)
+
+    def configure_experts(self, backend):
+        if backend not in ('grouped', 'loop'):
+            raise ValueError('moe_backend must be grouped or loop')
+        if backend == 'grouped':
+            from nanovllm.layers.grouped_moe import GroupedExperts
+
+            for layer in self.model.layers:
+                if isinstance(layer.mlp, MoE):
+                    layer.mlp.grouped = GroupedExperts(layer.mlp.experts)
+                    del layer.mlp.experts
 
     def forward(self, input_ids, positions):
         return self.model(input_ids, positions)

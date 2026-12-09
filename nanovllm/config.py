@@ -11,6 +11,7 @@ from transformers import AutoConfig
 class Config:
     model: str
     mla_cache: str = 'latent'
+    moe_backend: str = 'grouped'
     max_num_batched_tokens: int = 16384
     max_num_seqs: int = 512
     max_model_len: int = 4096
