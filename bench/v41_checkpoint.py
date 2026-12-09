@@ -35,6 +35,8 @@ def fetch_subset(destination):
         if not 0 <= start < stop or stop - start > 32 * 2**20:
             raise ValueError(f'invalid tensor span for {name}')
         output.extend(read_span(8 + size + start, 8 + size + stop))
+        if item['dtype'] == 'F8_E8M0':
+            item['dtype'] = 'U8'  # Keep the scale bytes readable on PyTorch 2.6.
         item['data_offsets'] = [offset, offset + stop - start]
         result[name] = item
         offset += stop - start
