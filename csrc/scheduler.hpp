@@ -199,7 +199,7 @@ public:
                 }
                 seq.append_token(token);
                 ++count;
-                if (!seq.sampling.ignore_eos && token == eos_) {
+                if (!seq.sampling.ignore_eos && token == eos_ && seq.completion_tokens() > seq.sampling.first_n_token_no_eos) {
                     seq.status = SequenceStatus::stopped;
                 } else if (seq.completion_tokens() >= seq.sampling.max_tokens || seq.num_tokens >= max_model_len_) {
                     seq.status = SequenceStatus::length_capped;

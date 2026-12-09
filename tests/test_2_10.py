@@ -31,3 +31,30 @@ def test_greedy_masks_eos_only_for_early_positions():
     sampled = runner.sample_sequences(logits, None, seqs, False)
     assert sampled.tolist() == [2, 1]
     assert logits[:, 1].tolist() == [8., 8.]
+
+
+def test_speculative_target_probabilities_respect_nucleus_and_greedy():
+    from nanovllm.engine.speculative import SpeculativeRunner
+
+    logits = torch.tensor([[-torch.inf, 4., 3., 2., 1.], [-torch.inf, 4., 3., 2., 1.]])
+    temperature = torch.tensor([[1.], [0.]])
+    probs = SpeculativeRunner.probabilities(logits, temperature, top_k=3, top_p=.8)
+    expected = torch.softmax(torch.tensor([4., 3.]), dim=0)
+    torch.testing.assert_close(probs[0], torch.tensor([0., expected[0], expected[1], 0., 0.]))
+    torch.testing.assert_close(probs[1], torch.tensor([0., 1., 0., 0., 0.]))
+
+
+def test_speculative_commit_respects_early_eos_limit():
+    from test_2_6 import config, native, native_scheduler
+
+    scheduler = native_scheduler.make_scheduler(config())
+    seq = scheduler.add([1, 2, 3], native.SamplingScalars(1., 8, False, 1, 0, 2))
+    batch, prefill = scheduler.schedule()
+    assert prefill
+    scheduler.postprocess(batch, [20], True)
+    batch, prefill = scheduler.schedule()
+    assert not prefill
+    assert scheduler.reserve_speculative(batch, [3]) == [3]
+    assert scheduler.commit_speculative(batch, [[99, 21, 99, 42]]) == 3
+    assert seq.completion_token_ids == [20, 99, 21, 99]
+    assert seq.finish_reason == 'stop'
