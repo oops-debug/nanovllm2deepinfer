@@ -47,7 +47,7 @@ class ParallelLMHead(VocabParallelEmbedding):
 
     def project(self, x):
         if getattr(self, 'batch_invariant', False):
-            return fixed_linear(x, self.weight, output_dtype=torch.float32)
+            return F.linear(x, self.weight).float()
         return F.linear(x, self.weight)
 
     def __init__(

@@ -23,6 +23,7 @@ class Config:
     scheduler_backend: str = 'python'
     zero_overhead_scheduling: bool = False
     batch_invariant: bool = False
+    deterministic_cublas: bool = True
     sampler_force_topk: int = 0
     sampler_top_p: float = 1.0
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
