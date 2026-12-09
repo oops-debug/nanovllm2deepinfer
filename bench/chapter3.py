@@ -55,6 +55,7 @@ def main():
     parser.add_argument('--bf16-reference', type=Path)
     parser.add_argument('--json', type=Path, required=True)
     parser.add_argument('--skip-pressure', action='store_true')
+    parser.add_argument('--hf-checkpoint-code', action='store_true', help='use the audited local snapshot modeling code')
     parser.add_argument('--gpu-memory-utilization', type=float, default=.46)
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(args.model)
@@ -65,7 +66,7 @@ def main():
     if args.mode == 'hf':
         from transformers import AutoModelForCausalLM
 
-        cfg_kwargs = dict(dtype=torch.bfloat16, attn_implementation='eager')
+        cfg_kwargs = dict(torch_dtype=torch.bfloat16, attn_implementation='eager', trust_remote_code=args.hf_checkpoint_code)
         model = AutoModelForCausalLM.from_pretrained(args.model, **cfg_kwargs).cuda().eval()
         logits = model(torch.tensor([ids], device='cuda'), use_cache=False).logits[0].float().cpu()
         torch.save(logits, args.reference)
