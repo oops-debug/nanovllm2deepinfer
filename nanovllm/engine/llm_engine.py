@@ -40,7 +40,7 @@ class LLMEngine:
         self.model_runner = ModelRunner(config, 0, self.events)
         self.overlap = None
         self.inflight = None
-        if config.zero_overhead_scheduling:
+        if config.zero_overhead_scheduling and config.draft_model is None:
             from nanovllm.engine.overlap import OverlapRunner
             self.overlap = OverlapRunner(self.model_runner)
         self.tokenizer = AutoTokenizer.from_pretrained(config.model, use_fast=True)
@@ -214,7 +214,8 @@ class LLMEngine:
         ready = perf_counter()
         count = self.scheduler.commit_speculative(seqs, proposals)
         committed = perf_counter()
-        runner.refresh(seqs, proposals, features, lengths)
+        if not runner.refresh_overlap:
+            runner.refresh(seqs, proposals, features, lengths)
         self._release_previous(finished)
         self._record_step(StepRecord(
             is_prefill=False, num_seqs=len(seqs), num_tokens=count, wall=perf_counter() - started,

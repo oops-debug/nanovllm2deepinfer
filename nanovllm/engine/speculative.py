@@ -46,6 +46,8 @@ class SpeculativeRunner:
             from nanovllm.engine.speculative_graph import VerificationGraph
 
             self.target_graph = VerificationGraph(runner, self.feature_layers, self.device)
+        self.refresh_overlap = runner.config.zero_overhead_scheduling
+        self.overlapped_refreshes = 0
         self.seed = 0
         self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
 
@@ -243,7 +245,16 @@ class SpeculativeRunner:
                                           seed=self.seed)
         packed = torch.cat((tokens, accepted[:, None]), dim=1)
         verify_end.record()
-        packed = packed.tolist()
+        if self.refresh_overlap:
+            host = torch.empty(packed.shape, dtype=packed.dtype, device='cpu', pin_memory=True)
+            host.copy_(packed, non_blocking=True)
+            copy_done = torch.cuda.Event()
+            copy_done.record()
+            self.refresh_on_device(batch, rows, starts, lengths, tokens, accepted, features)
+            copy_done.synchronize()
+            packed = host.tolist()
+        else:
+            packed = packed.tolist()
         self.last_timing = dict(cpu_prepare=prepared-started, cpu_launch=launched-prepared,
                                 cpu_sample_wait=perf_counter()-launched,
                                 gpu_forward=begin.elapsed_time(forward_end)/1000,
@@ -255,6 +266,45 @@ class SpeculativeRunner:
                 for position in range(min(depth, accepted + 1)):
                     rates[position] = 0.85 * rates[position] + 0.15 * (position < accepted)
         return [row[:row[-1] + 1] for row in packed], features, lengths
+
+    def refresh_on_device(self, batch, slots, starts, lengths, tokens, accepted, features):
+        """Enqueue draft repair from GPU acceptance counts before host commit."""
+        count = len(batch)
+        width = tokens.size(1)
+        columns = torch.arange(width, device=self.device)
+        kept = accepted.to(torch.long) + 1
+        live = columns[None, :] < kept[:, None]
+        starts_gpu = self.tensor(starts)
+        positions = starts_gpu[:, None] + columns
+        slot_map = self.tensor(slots)[:, None] * (self.width * self.block_size) + positions
+        slot_map = slot_map.masked_fill(~live, -1).int().flatten()
+        positions = positions.masked_fill(~live, 0).flatten()
+        ids = tokens.masked_fill(~live, 0).flatten()
+        query_starts = self.tensor([0, *accumulate(lengths[:-1])])
+        feature_rows = query_starts[:, None] + torch.minimum(columns, kept[:, None] - 1)
+        inputs = features.index_select(0, feature_rows.flatten())
+
+        # Each row has a real sequence followed by an isolated padding sequence.
+        # The padding reads scratch metadata and has no KV writes.
+        q_lengths = torch.stack((kept, width - kept), dim=1).flatten()
+        k_lengths = torch.stack((starts_gpu + kept, width - kept), dim=1).flatten()
+        zero = torch.zeros(1, device=self.device, dtype=torch.int32)
+        cu_q = torch.cat((zero, q_lengths.cumsum(0, dtype=torch.int32)))
+        cu_k = torch.cat((zero, k_lengths.cumsum(0, dtype=torch.int32)))
+        pages = self.tensor(slots, torch.int32)[:, None] * self.width
+        pages = pages + torch.arange(self.width, device=self.device, dtype=torch.int32)
+        tables = torch.stack((pages, torch.zeros_like(pages)), dim=1).flatten(0, 1)
+        max_k = min(self.runner.config.max_model_len, max(starts) + width)
+        set_context(True, cu_q, cu_k, width, max_k, slot_map, block_tables=tables)
+        try:
+            logits, hidden = self.draft(ids, positions, inputs)
+        finally:
+            reset_context()
+        tails = torch.arange(count, device=self.device) * width + kept - 1
+        logits, hidden = logits[tails], hidden[tails]
+        for i, (seq, slot) in enumerate(zip(batch, slots)):
+            self.states[seq.seq_id] = slot, logits[i], hidden[i]
+        self.overlapped_refreshes += 1
 
     @torch.inference_mode()
     def refresh(self, batch, tokens, features, lengths):

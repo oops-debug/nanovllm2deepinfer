@@ -45,8 +45,8 @@ class Config:
         if self.speculative_adaptive and self.draft_model is None:
             raise ValueError('adaptive speculation requires a draft model')
         if self.draft_model is not None:
-            if self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1 or self.zero_overhead_scheduling:
-                raise ValueError('speculative decoding currently requires synchronous C++ scheduling and TP=1')
+            if self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1:
+                raise ValueError('speculative decoding currently requires C++ scheduling and TP=1')
             if not 1 <= self.speculative_depth <= 32:
                 raise ValueError('speculative_depth must be in [1, 32]')
         assert self.gc_interval_step >= 0
