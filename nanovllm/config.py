@@ -22,6 +22,8 @@ class Config:
 
     scheduler_backend: str = 'python'
     zero_overhead_scheduling: bool = False
+    draft_model: str | None = None
+    speculative_depth: int = 3
     gc_interval_step: int = 1000  # 0 leaves GC policy unchanged
 
     def __post_init__(self):
@@ -29,6 +31,11 @@ class Config:
             raise ValueError('scheduler_backend must be python or cpp')
         if self.zero_overhead_scheduling and (self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1):
             raise ValueError('overlapped scheduling requires the C++ scheduler and TP=1')
+        if self.draft_model is not None:
+            if self.scheduler_backend != 'cpp' or self.tensor_parallel_size != 1 or self.zero_overhead_scheduling:
+                raise ValueError('speculative decoding currently requires synchronous C++ scheduling and TP=1')
+            if not 1 <= self.speculative_depth <= 32:
+                raise ValueError('speculative_depth must be in [1, 32]')
         assert self.gc_interval_step >= 0
         assert os.path.isdir(self.model)
         assert self.kvcache_block_size % 256 == 0

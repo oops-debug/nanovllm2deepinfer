@@ -123,6 +123,16 @@ class LLMEngine:
         if seqs and not is_prefill and getattr(self, 'overlap', None) is not None:
             return self._launch_overlap(seqs, t0, t1, preempted, recomputed_tokens, finished, None)
         release_previous = partial(self._release_previous, finished)
+        speculative = getattr(self.model_runner, 'speculative', None)
+        depths = []
+        if speculative is not None:
+            speculative.forget([*preempted, *(seq.seq_id for seq in finished)])
+            if seqs and not is_prefill:
+                depths = self.scheduler.reserve_speculative(seqs, [speculative.depth] * len(seqs))
+                t1 = perf_counter()
+                if any(depths):
+                    return self._speculative_step(seqs, depths, t0, t1, finished, preempted, recomputed_tokens)
+                speculative.forget(seq.seq_id for seq in seqs)
         if seqs:
             if hasattr(self.model_runner, 'run_step'):
                 metadata = []
@@ -159,6 +169,24 @@ class LLMEngine:
         else:
             release_previous()
         return self._outputs(finished), num_tokens
+
+    def _speculative_step(self, seqs, depths, started, scheduled, finished, preempted, recomputed_tokens):
+        runner = self.model_runner.speculative
+        proposals, features, lengths = runner.verify(seqs, depths)
+        ready = perf_counter()
+        count = self.scheduler.commit_speculative(seqs, proposals)
+        committed = perf_counter()
+        runner.refresh(seqs, proposals, features, lengths)
+        self._release_previous(finished)
+        self._record_step(StepRecord(
+            is_prefill=False, num_seqs=len(seqs), num_tokens=count, wall=perf_counter() - started,
+            cpu_schedule=scheduled - started, cpu_postprocess=committed - ready,
+            cpu_prepare=0., cpu_launch=0., cpu_sample_wait=ready - scheduled, gpu_forward=0., gpu_sample=0.,
+            seq_ids=[seq.seq_id for seq in seqs], finished=[seq.seq_id for seq in seqs if seq.is_finished],
+            preempted=preempted, recomputed_tokens=recomputed_tokens,
+            num_used_blocks=self.scheduler.block_manager.used_count,
+            num_drafted=sum(depths), num_accepted=count - len(seqs)))
+        return self._outputs(finished), -count
 
     def _record_step(self, record):
         self.step_records.append(record)
