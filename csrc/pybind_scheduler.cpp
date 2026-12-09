@@ -91,6 +91,8 @@ PYBIND11_MODULE(_scheduler_native, m) {
         .def("abort", &Scheduler::abort)
         .def("is_finished", &Scheduler::is_finished)
         .def("schedule", &Scheduler::schedule, py::call_guard<py::gil_scoped_release>())
+        .def("reserve_speculative", &Scheduler::reserve_speculative, py::call_guard<py::gil_scoped_release>())
+        .def("commit_speculative", &Scheduler::commit_speculative, py::call_guard<py::gil_scoped_release>())
         .def("postprocess", &Scheduler::postprocess, py::call_guard<py::gil_scoped_release>())
         .def("reserve_overlap", &Scheduler::reserve_overlap, py::call_guard<py::gil_scoped_release>())
         .def("begin_decode", &Scheduler::begin_decode, py::call_guard<py::gil_scoped_release>())

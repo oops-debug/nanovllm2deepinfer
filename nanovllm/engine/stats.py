@@ -20,6 +20,8 @@ class StepRecord:
     preempted: list[int] = field(default_factory=list)
     recomputed_tokens: int = 0  # sum of num_tokens of the seqs preempted this step: KV thrown away
     num_used_blocks: int = 0    # KV blocks held after scheduling this step
+    num_drafted: int = 0
+    num_accepted: int = 0
 
     @property
     def gpu_busy(self) -> float:
