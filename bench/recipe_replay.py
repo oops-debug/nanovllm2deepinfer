@@ -1,9 +1,13 @@
 """Replay the same backend stream through the three DeepSeek Recipe protocol adapters."""
 
 import argparse
+import codecs
 import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import version
 from pathlib import Path
+from threading import Thread
+from urllib.request import urlopen
 
 from deepseek_recipe import (ChatCompletionRequest, ConversionOptions, InferenceChunk,
                              InferenceFinishReason, MessagesRequest, ResponsesRequest, StreamProcessor)
@@ -53,6 +57,51 @@ def replay(protocol, request_type, body, chunks, reason):
         processor.close()
 
 
+def check_sse(events):
+    frames = [f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode() for event in events]
+    body = b''.join(frames)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(body + b'data: [DONE]\n\n' if self.path == '/complete' else body[:-3])
+
+        def log_message(self, *_):
+            pass
+
+    with HTTPServer(('127.0.0.1', 0), Handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            def receive(path):
+                decoder = codecs.getincrementaldecoder('utf-8')()
+                buffer = ''
+                decoded = []
+                with urlopen(f'http://127.0.0.1:{server.server_port}/{path}', timeout=5) as reply:
+                    while data := reply.read(1):
+                        buffer += decoder.decode(data)
+                        if buffer.endswith('\n\n'):
+                            payload = buffer.removeprefix('data: ').strip()
+                            buffer = ''
+                            if payload == '[DONE]':
+                                return decoded
+                            decoded.append(json.loads(payload))
+                decoder.decode(b'', final=True)
+                raise EOFError('stream closed before its terminal frame')
+
+            assert receive('complete') == events
+            try:
+                receive('truncated')
+            except EOFError:
+                return
+            raise AssertionError('expected truncated transport to fail')
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -69,8 +118,10 @@ def main():
              ('length', list(TEXT), InferenceFinishReason.Length)]
     for protocol, (cls, body) in protocols.items():
         traces[protocol] = {name: replay(protocol, cls, body, chunks, reason) for name, chunks, reason in cases}
+    for trace in traces.values():
+        check_sse(trace['split'])
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(dict(recipe=version('deepseek-recipe'), cases=traces),
+    args.output.write_text(json.dumps(dict(recipe=version('deepseek-recipe'), sse_cases=6, cases=traces),
                                       indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
 

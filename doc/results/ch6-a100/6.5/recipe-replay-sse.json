@@ -1,0 +1,1689 @@
+{
+  "recipe": "0.2.0",
+  "sse_cases": 6,
+  "cases": {
+    "chat": {
+      "one_chunk": [
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "role": "assistant",
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "你好，A100 🚀"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 1,
+            "total_tokens": 1,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 0
+          }
+        }
+      ],
+      "split": [
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "role": "assistant",
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "你"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "好"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "，"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "A"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "1"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "0"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "0"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": " "
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "🚀"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 9,
+            "total_tokens": 9,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 0
+          }
+        }
+      ],
+      "length": [
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "role": "assistant",
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "你"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "好"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "，"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "A"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "1"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "0"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "0"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": " "
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": "🚀"
+              },
+              "logprobs": null,
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "id-a100-replay",
+          "object": "chat.completion.chunk",
+          "created": 1796823438,
+          "model": "DeepSeek-V4.1-Flash",
+          "system_fingerprint": null,
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "content": ""
+              },
+              "logprobs": null,
+              "finish_reason": "length"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 0,
+            "completion_tokens": 9,
+            "total_tokens": 9,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "prompt_cache_hit_tokens": 0,
+            "prompt_cache_miss_tokens": 0
+          }
+        }
+      ]
+    },
+    "responses": {
+      "one_chunk": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 0
+        },
+        {
+          "type": "response.in_progress",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 1
+        },
+        {
+          "type": "response.output_item.added",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "in_progress",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": []
+          },
+          "output_index": 0,
+          "sequence_number": 2
+        },
+        {
+          "type": "response.content_part.added",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": ""
+          },
+          "sequence_number": 3
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "你好，A100 🚀",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 4
+        },
+        {
+          "type": "response.output_text.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 5,
+          "text": "你好，A100 🚀"
+        },
+        {
+          "type": "response.content_part.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": "你好，A100 🚀"
+          },
+          "sequence_number": 6
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "completed",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "annotations": [],
+                "logprobs": [],
+                "text": "你好，A100 🚀"
+              }
+            ]
+          },
+          "output_index": 0,
+          "sequence_number": 7
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "completed",
+            "background": false,
+            "completed_at": 1796823438,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_id-a100-replay_0",
+                "status": "completed",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "annotations": [],
+                    "logprobs": [],
+                    "text": "你好，A100 🚀"
+                  }
+                ]
+              }
+            ],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 1,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 1
+            },
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 8
+        }
+      ],
+      "split": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 0
+        },
+        {
+          "type": "response.in_progress",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 1
+        },
+        {
+          "type": "response.output_item.added",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "in_progress",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": []
+          },
+          "output_index": 0,
+          "sequence_number": 2
+        },
+        {
+          "type": "response.content_part.added",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": ""
+          },
+          "sequence_number": 3
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "你",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 4
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "好",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 5
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "，",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 6
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "A",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 7
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "1",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 8
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "0",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 9
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "0",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 10
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": " ",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 11
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "🚀",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 12
+        },
+        {
+          "type": "response.output_text.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 13,
+          "text": "你好，A100 🚀"
+        },
+        {
+          "type": "response.content_part.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": "你好，A100 🚀"
+          },
+          "sequence_number": 14
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "completed",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "annotations": [],
+                "logprobs": [],
+                "text": "你好，A100 🚀"
+              }
+            ]
+          },
+          "output_index": 0,
+          "sequence_number": 15
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "completed",
+            "background": false,
+            "completed_at": 1796823438,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_id-a100-replay_0",
+                "status": "completed",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "annotations": [],
+                    "logprobs": [],
+                    "text": "你好，A100 🚀"
+                  }
+                ]
+              }
+            ],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 9,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 9
+            },
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 16
+        }
+      ],
+      "length": [
+        {
+          "type": "response.created",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 0
+        },
+        {
+          "type": "response.in_progress",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "in_progress",
+            "background": false,
+            "completed_at": null,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": null,
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": null,
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 1
+        },
+        {
+          "type": "response.output_item.added",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "in_progress",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": []
+          },
+          "output_index": 0,
+          "sequence_number": 2
+        },
+        {
+          "type": "response.content_part.added",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": ""
+          },
+          "sequence_number": 3
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "你",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 4
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "好",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 5
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "，",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 6
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "A",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 7
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "1",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 8
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "0",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 9
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "0",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 10
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": " ",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 11
+        },
+        {
+          "type": "response.output_text.delta",
+          "content_index": 0,
+          "delta": "🚀",
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 12
+        },
+        {
+          "type": "response.output_text.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "logprobs": [],
+          "output_index": 0,
+          "sequence_number": 13,
+          "text": "你好，A100 🚀"
+        },
+        {
+          "type": "response.content_part.done",
+          "content_index": 0,
+          "item_id": "msg_id-a100-replay_0",
+          "output_index": 0,
+          "part": {
+            "type": "output_text",
+            "annotations": [],
+            "logprobs": [],
+            "text": "你好，A100 🚀"
+          },
+          "sequence_number": 14
+        },
+        {
+          "type": "response.output_item.done",
+          "item": {
+            "type": "message",
+            "id": "msg_id-a100-replay_0",
+            "status": "incomplete",
+            "role": "assistant",
+            "phase": "final_answer",
+            "content": [
+              {
+                "type": "output_text",
+                "annotations": [],
+                "logprobs": [],
+                "text": "你好，A100 🚀"
+              }
+            ]
+          },
+          "output_index": 0,
+          "sequence_number": 15
+        },
+        {
+          "type": "response.incomplete",
+          "response": {
+            "id": "id-a100-replay",
+            "object": "response",
+            "created_at": 1796823438,
+            "status": "incomplete",
+            "background": false,
+            "completed_at": 1796823438,
+            "content_filters": null,
+            "error": null,
+            "frequency_penalty": 0.0,
+            "incomplete_details": {
+              "reason": "max_output_tokens"
+            },
+            "instructions": null,
+            "max_output_tokens": 16,
+            "max_tool_calls": null,
+            "model": "DeepSeek-V4.1-Flash",
+            "moderation": null,
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_id-a100-replay_0",
+                "status": "incomplete",
+                "role": "assistant",
+                "phase": "final_answer",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "annotations": [],
+                    "logprobs": [],
+                    "text": "你好，A100 🚀"
+                  }
+                ]
+              }
+            ],
+            "parallel_tool_calls": true,
+            "presence_penalty": 0.0,
+            "previous_response_id": null,
+            "prompt_cache_key": null,
+            "prompt_cache_retention": null,
+            "reasoning": {
+              "effort": null,
+              "summary": null
+            },
+            "safety_identifier": null,
+            "service_tier": "default",
+            "store": false,
+            "temperature": 1.0,
+            "text": {
+              "format": {
+                "type": "text"
+              },
+              "verbosity": null
+            },
+            "tool_choice": "auto",
+            "tools": [],
+            "top_logprobs": 0,
+            "top_p": 1.0,
+            "truncation": "disabled",
+            "usage": {
+              "input_tokens": 0,
+              "input_tokens_details": {
+                "cached_tokens": 0
+              },
+              "output_tokens": 9,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 9
+            },
+            "user": null,
+            "metadata": {}
+          },
+          "sequence_number": 16
+        }
+      ]
+    },
+    "messages": {
+      "one_chunk": [
+        {
+          "type": "message_start",
+          "message": {
+            "id": "id-a100-replay",
+            "type": "message",
+            "role": "assistant",
+            "model": "DeepSeek-V4.1-Flash",
+            "content": [],
+            "stop_reason": null,
+            "stop_sequence": null,
+            "usage": {
+              "input_tokens": 0,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "output_tokens": 0,
+              "service_tier": "standard"
+            }
+          }
+        },
+        {
+          "type": "content_block_start",
+          "index": 0,
+          "content_block": {
+            "type": "text",
+            "text": ""
+          }
+        },
+        {
+          "type": "ping"
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "你好，A100 🚀"
+          }
+        },
+        {
+          "type": "content_block_stop",
+          "index": 0
+        },
+        {
+          "type": "message_delta",
+          "delta": {
+            "stop_reason": "end_turn",
+            "stop_sequence": null
+          },
+          "usage": {
+            "input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "output_tokens": 1,
+            "service_tier": "standard"
+          }
+        },
+        {
+          "type": "message_stop"
+        }
+      ],
+      "split": [
+        {
+          "type": "message_start",
+          "message": {
+            "id": "id-a100-replay",
+            "type": "message",
+            "role": "assistant",
+            "model": "DeepSeek-V4.1-Flash",
+            "content": [],
+            "stop_reason": null,
+            "stop_sequence": null,
+            "usage": {
+              "input_tokens": 0,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "output_tokens": 0,
+              "service_tier": "standard"
+            }
+          }
+        },
+        {
+          "type": "content_block_start",
+          "index": 0,
+          "content_block": {
+            "type": "text",
+            "text": ""
+          }
+        },
+        {
+          "type": "ping"
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "你"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "好"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "，"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "A"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "1"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "0"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "0"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": " "
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "🚀"
+          }
+        },
+        {
+          "type": "content_block_stop",
+          "index": 0
+        },
+        {
+          "type": "message_delta",
+          "delta": {
+            "stop_reason": "end_turn",
+            "stop_sequence": null
+          },
+          "usage": {
+            "input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "output_tokens": 9,
+            "service_tier": "standard"
+          }
+        },
+        {
+          "type": "message_stop"
+        }
+      ],
+      "length": [
+        {
+          "type": "message_start",
+          "message": {
+            "id": "id-a100-replay",
+            "type": "message",
+            "role": "assistant",
+            "model": "DeepSeek-V4.1-Flash",
+            "content": [],
+            "stop_reason": null,
+            "stop_sequence": null,
+            "usage": {
+              "input_tokens": 0,
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "output_tokens": 0,
+              "service_tier": "standard"
+            }
+          }
+        },
+        {
+          "type": "content_block_start",
+          "index": 0,
+          "content_block": {
+            "type": "text",
+            "text": ""
+          }
+        },
+        {
+          "type": "ping"
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "你"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "好"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "，"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "A"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "1"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "0"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "0"
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": " "
+          }
+        },
+        {
+          "type": "content_block_delta",
+          "index": 0,
+          "delta": {
+            "type": "text_delta",
+            "text": "🚀"
+          }
+        },
+        {
+          "type": "content_block_stop",
+          "index": 0
+        },
+        {
+          "type": "message_delta",
+          "delta": {
+            "stop_reason": "max_tokens",
+            "stop_sequence": null
+          },
+          "usage": {
+            "input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "output_tokens": 9,
+            "service_tier": "standard"
+          }
+        },
+        {
+          "type": "message_stop"
+        }
+      ]
+    }
+  }
+}
