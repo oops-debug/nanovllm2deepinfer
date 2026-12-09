@@ -1,0 +1,39 @@
+{
+  "parameters": 5524416,
+  "gpu": "NVIDIA A100-SXM4-80GB",
+  "batches": [
+    {
+      "images": 1,
+      "shape": [
+        1,
+        197,
+        192
+      ],
+      "bytes": 151296,
+      "max_abs": 0.0,
+      "roundtrip_ms": 252.7092311065644
+    },
+    {
+      "images": 4,
+      "shape": [
+        4,
+        197,
+        192
+      ],
+      "bytes": 605184,
+      "max_abs": 0.0,
+      "roundtrip_ms": 13.191692996770144
+    },
+    {
+      "images": 8,
+      "shape": [
+        8,
+        197,
+        192
+      ],
+      "bytes": 1210368,
+      "max_abs": 0.0,
+      "roundtrip_ms": 20.780862076207995
+    }
+  ]
+}
