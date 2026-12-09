@@ -1,6 +1,7 @@
 from itertools import accumulate
 from statistics import median
 from time import perf_counter
+from weakref import proxy
 
 import torch
 
@@ -12,7 +13,7 @@ from nanovllm.utils.context import reset_context, set_context
 
 class SpeculativeRunner:
     def __init__(self, runner, path, depth):
-        self.runner = runner
+        self.runner = proxy(runner)
         self.depth = depth
         self.device = torch.device('cuda', runner.rank)
         self.block_size = runner.block_size

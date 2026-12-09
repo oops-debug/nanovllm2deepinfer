@@ -107,6 +107,7 @@ def test_online_eagle_matches_greedy_and_releases_pages():
 
 
 def check_online_eagle(adaptive):
+    import gc
     import os
     import subprocess
     import sys
@@ -179,4 +180,6 @@ for checkpoint in (None, draft):
 assert results[0] == results[1]
 assert all(len(row) == 24 for row in results[1])
 '''
+    gc.collect()
+    torch.cuda.empty_cache()
     subprocess.run([sys.executable, '-c', script, model, draft, str(adaptive)], check=True, timeout=240)
