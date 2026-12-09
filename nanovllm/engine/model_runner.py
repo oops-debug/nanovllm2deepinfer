@@ -132,6 +132,9 @@ class ModelRunner:
     def allocate_kv_cache(self):
         config = self.config
         hf_config = config.hf_config
+        if hf_config.model_type == 'deepseek_v2':
+            # Release idle warmup slabs before subtracting the peak activation allowance.
+            torch.cuda.empty_cache()
         free, total = torch.cuda.mem_get_info()
         used = total - free
         peak = torch.cuda.memory_stats()["allocated_bytes.all.peak"]
