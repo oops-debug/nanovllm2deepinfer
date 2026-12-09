@@ -9,12 +9,11 @@ from torch.nn import functional as F
 
 @triton.jit
 def decode_e4m3(bits):
-    exponent = ((bits >> 3) & 15).to(tl.int32)
-    fraction = (bits & 7).to(tl.float32) * 0.125
-    magnitude = tl.where(exponent == 0, fraction * 0.015625,
-                         (1. + fraction) * tl.exp2(exponent.to(tl.float32) - 7.))
-    return tl.where(bits & 128 != 0, -magnitude, magnitude)
-
+    # E4M3 finite values share the FP16 bit layout after shifting sign and magnitude.
+    # The exponent bias difference is applied with the dequantization scale.
+    wide = bits.to(tl.uint16)
+    half_bits = ((wide & 128) << 8) | ((wide & 127) << 7)
+    return half_bits.to(tl.float16, bitcast=True).to(tl.float32) * 256.
 
 @triton.jit
 def grouped_nt(X, W, Y, Starts, Tiles, Scales, N: tl.constexpr, K: tl.constexpr,

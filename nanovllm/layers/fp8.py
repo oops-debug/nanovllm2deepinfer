@@ -1,6 +1,8 @@
 """E4M3 storage with FP32 scales and BF16 Tensor Core compute on Ampere."""
 
 import torch
+import triton
+import triton.language as tl
 from torch import nn
 from torch.nn import functional as F
 
@@ -27,10 +29,24 @@ def quantize_activation(x):
     return (blocks / scale).clamp(-448, 448).to(torch.float8_e4m3fn), scale
 
 
-def round_activation(x):
-    values, scale = quantize_activation(x)
-    return (values.float() * scale).flatten(-2)[..., :x.size(-1)].to(x.dtype).contiguous()
+@triton.jit
+def round_activation_kernel(X, Y, WIDTH: tl.constexpr):
+    row = tl.program_id(0)
+    col = tl.program_id(1) * 128 + tl.arange(0, 128)
+    idx = row * WIDTH + col
+    x = tl.load(X + idx, col < WIDTH, 0).to(tl.float32)
+    peak = tl.max(tl.abs(x), 0)
+    scale = tl.where(peak > 0, peak / 448., 1.)
+    q = tl.minimum(tl.maximum(x / scale, -448.), 448.).to(tl.float8e4nv)
+    tl.store(Y + idx, q.to(tl.float32) * scale, col < WIDTH)
 
+
+def round_activation(x):
+    x = x.contiguous()
+    y = torch.empty_like(x)
+    width = x.size(-1)
+    round_activation_kernel[(x.numel() // width, triton.cdiv(width, 128))](x, y, width)
+    return y
 
 class FP8Linear(nn.Module):
     def __init__(self, linear):
