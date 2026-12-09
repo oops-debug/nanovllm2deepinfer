@@ -76,6 +76,8 @@ class LLMEngine:
         if self.grammar is not None:
             self.grammar.close()
         self.model_runner.call("exit")
+        self.overlap = None
+        self.model_runner.speculative = None
         del self.model_runner
         for p in self.ps:
             p.join()
