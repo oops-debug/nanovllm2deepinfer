@@ -48,6 +48,9 @@ class SpeculativeRunner:
             self.target_graph = VerificationGraph(runner, self.feature_layers, self.device)
         self.refresh_overlap = runner.config.zero_overhead_scheduling
         self.overlapped_refreshes = 0
+        if self.refresh_overlap:
+            self.host_result = torch.empty((capacity, depth + 2), dtype=torch.long, device='cpu', pin_memory=True)
+            self.result_ready = torch.cuda.Event()
         self.seed = 0
         self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
 
@@ -246,12 +249,11 @@ class SpeculativeRunner:
         packed = torch.cat((tokens, accepted[:, None]), dim=1)
         verify_end.record()
         if self.refresh_overlap:
-            host = torch.empty(packed.shape, dtype=packed.dtype, device='cpu', pin_memory=True)
+            host = self.host_result[:packed.size(0), :packed.size(1)]
             host.copy_(packed, non_blocking=True)
-            copy_done = torch.cuda.Event()
-            copy_done.record()
+            self.result_ready.record()
             self.refresh_on_device(batch, rows, starts, lengths, tokens, accepted, features)
-            copy_done.synchronize()
+            self.result_ready.synchronize()
             packed = host.tolist()
         else:
             packed = packed.tolist()
@@ -274,13 +276,18 @@ class SpeculativeRunner:
         columns = torch.arange(width, device=self.device)
         kept = accepted.to(torch.long) + 1
         live = columns[None, :] < kept[:, None]
-        starts_gpu = self.tensor(starts)
+        # Keep the device queue asynchronous after recording the D2H fence.
+        def upload(values, dtype):
+            host = torch.tensor(values, dtype=dtype, device='cpu', pin_memory=True)
+            return host.to(self.device, non_blocking=True)
+
+        metadata = upload([starts, slots, [0, *accumulate(lengths[:-1])]], torch.long)
+        starts_gpu, draft_slots, query_starts = metadata.unbind(0)
         positions = starts_gpu[:, None] + columns
-        slot_map = self.tensor(slots)[:, None] * (self.width * self.block_size) + positions
+        slot_map = draft_slots[:, None] * (self.width * self.block_size) + positions
         slot_map = slot_map.masked_fill(~live, -1).int().flatten()
         positions = positions.masked_fill(~live, 0).flatten()
         ids = tokens.masked_fill(~live, 0).flatten()
-        query_starts = self.tensor([0, *accumulate(lengths[:-1])])
         feature_rows = query_starts[:, None] + torch.minimum(columns, kept[:, None] - 1)
         inputs = features.index_select(0, feature_rows.flatten())
 
@@ -291,7 +298,7 @@ class SpeculativeRunner:
         zero = torch.zeros(1, device=self.device, dtype=torch.int32)
         cu_q = torch.cat((zero, q_lengths.cumsum(0, dtype=torch.int32)))
         cu_k = torch.cat((zero, k_lengths.cumsum(0, dtype=torch.int32)))
-        pages = self.tensor(slots, torch.int32)[:, None] * self.width
+        pages = draft_slots.int()[:, None] * self.width
         pages = pages + torch.arange(self.width, device=self.device, dtype=torch.int32)
         tables = torch.stack((pages, torch.zeros_like(pages)), dim=1).flatten(0, 1)
         max_k = min(self.runner.config.max_model_len, max(starts) + width)
