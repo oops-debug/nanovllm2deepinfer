@@ -7,6 +7,8 @@ def mqa_scores(query, keys, weights):
 
 
 def select_tokens(query, keys, weights, lengths, topk, candidate_blocks=None, block_size=8):
+    if not len(keys):
+        return torch.full((len(query), topk), -1, device=query.device, dtype=torch.long)
     if candidate_blocks is None:
         indices = torch.arange(len(keys), device=keys.device).expand(len(query), -1)
     else:
@@ -14,8 +16,12 @@ def select_tokens(query, keys, weights, lengths, topk, candidate_blocks=None, bl
         indices = (candidate_blocks[..., None] * block_size + rows).flatten(1)
     valid = (indices >= 0) & (indices < lengths[:, None]) & (indices < len(keys))
     scores = mqa_scores(query, keys[indices.clamp(0, len(keys) - 1)], weights)
-    selected, order = scores.masked_fill(~valid, -torch.inf).topk(min(topk, indices.size(1)), dim=-1)
-    indices = indices.gather(1, order).masked_fill(selected == -torch.inf, -1)
+    # Resolve ties in logical token order, independently of candidate ordering.
+    by_index = indices.argsort(dim=-1, stable=True)
+    scores = scores.masked_fill(~valid, -torch.inf).gather(1, by_index)
+    order = scores.argsort(dim=-1, descending=True, stable=True)[:, :topk]
+    selected = scores.gather(1, order)
+    indices = indices.gather(1, by_index.gather(1, order)).masked_fill(selected == -torch.inf, -1)
     return torch.nn.functional.pad(indices, (0, topk - indices.size(1)), value=-1)
 
 
