@@ -40,7 +40,7 @@ class VerificationGraph:
             reset_context()
         return graph, ids, positions, slots, cu_q, cu_k, tables, hidden, features
 
-    def forward(self, query, positions, context, lengths, ends):
+    def forward(self, query, positions, context, lengths):
         count = query.numel()
         bucket = bisect_left(self.buckets, count)
         if bucket == len(self.buckets):
@@ -67,7 +67,7 @@ class VerificationGraph:
         cu_q[:n + 1].copy_(context.cu_seqlens_q)
         cu_k[:n + 1].copy_(context.cu_seqlens_k)
         cu_q[n + 1:].fill_(total)
-        cu_k[n + 1:].fill_(sum(ends) + padding)
+        cu_k[n + 1:].copy_((context.cu_seqlens_k[-1:] + padding).expand_as(cu_k[n + 1:]))
         tables[:n, :context.block_tables.size(1)].copy_(context.block_tables)
         graph.replay()
         self.replays += 1

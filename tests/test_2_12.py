@@ -79,6 +79,7 @@ def test_batch_invariant_online_fixed_depth(eager, overlap):
         graph = engine.model_runner.speculative.target_graph
         assert graph is None if eager else graph.replays > 0
         assert bool(engine.model_runner.speculative.overlapped_refreshes) == overlap
+        assert bool(engine.model_runner.speculative.pipelined_rounds) == overlap
     finally:
         atexit.unregister(engine.exit)
         engine.exit()

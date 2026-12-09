@@ -48,9 +48,10 @@ class SpeculativeRunner:
             self.target_graph = VerificationGraph(runner, self.feature_layers, self.device)
         self.refresh_overlap = runner.config.zero_overhead_scheduling
         self.overlapped_refreshes = 0
+        self.pipelined_rounds = 0
         if self.refresh_overlap:
-            self.host_result = torch.empty((capacity, depth + 2), dtype=torch.long, device='cpu', pin_memory=True)
-            self.result_ready = torch.cuda.Event()
+            self.host_result = torch.empty((2, capacity, depth + 2), dtype=torch.long, device='cpu', pin_memory=True)
+            self.result_ready = [torch.cuda.Event(), torch.cuda.Event()]
         self.seed = 0
         self.verify_events = tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
 
@@ -117,9 +118,24 @@ class SpeculativeRunner:
                 self.available.append(state[0])
 
     def tensor(self, values, dtype=torch.long):
+        if self.refresh_overlap:
+            return torch.tensor(values, dtype=dtype, device='cpu', pin_memory=True).to(self.device, non_blocking=True)
         return torch.tensor(values, dtype=dtype, device=self.device)
 
     def context(self, starts, lengths, tables=None):
+        if isinstance(starts, torch.Tensor):
+            rows = self.tensor([i for i, length in enumerate(lengths) for _ in range(length)])
+            columns = self.tensor([i for length in lengths for i in range(length)])
+            positions = starts[rows] + columns
+            width = max(map(len, tables))
+            blocks = self.tensor([table + [-1] * (width - len(table)) for table in tables], torch.int32)
+            slots = blocks[rows, positions // self.block_size] * self.block_size + positions % self.block_size
+            ends = starts + self.tensor(lengths)
+            zero = torch.zeros(1, device=self.device, dtype=torch.int32)
+            cu_k = torch.cat((zero, ends.cumsum(0, dtype=torch.int32)))
+            set_context(True, self.tensor([0, *accumulate(lengths)], torch.int32), cu_k,
+                        max(lengths), self.runner.config.max_model_len, slots.int(), block_tables=blocks)
+            return positions
         ends = [a + b for a, b in zip(starts, lengths)]
         positions = [i for a, b in zip(starts, ends) for i in range(a, b)]
         slots = [-1] * len(positions)
@@ -182,12 +198,17 @@ class SpeculativeRunner:
         return torch.where(temperatures == 0, one_hot, probs)
 
     @torch.inference_mode()
-    def verify(self, batch, depths):
+    def verify(self, batch, depths, *, previous=None, defer=False):
         started = perf_counter()
         self.initialize_rows(batch)
         rows, logits, hidden = zip(*(self.states[s.seq_id] for s in batch))
         logits, hidden = torch.stack(logits), torch.stack(hidden)
         starts = [s.num_cached_tokens for s in batch]
+        last = self.tensor([s.last_token for s in batch])
+        if previous is not None:
+            _, _, _, prior_tokens, prior_accepted, _ = previous
+            starts = self.tensor(starts) + prior_accepted + 1
+            last = prior_tokens.gather(1, prior_accepted.long()[:, None]).squeeze(1)
         temps = self.tensor([s.temperature for s in batch], torch.float32)[:, None]
         proposals, draft_probs = [], []
         width = max(depths)
@@ -207,15 +228,16 @@ class SpeculativeRunner:
                 take = self.tensor(keep)
                 active = [active[i] for i in keep]
                 logits, hidden = self.draft_forward(token[take], hidden[take], [rows[i] for i in active],
-                                                    [starts[i] + step for i in active], [1] * len(active))
+                                                    starts[self.tensor(active)] + step if previous is not None else [starts[i] + step for i in active], [1] * len(active))
         proposal = torch.stack(proposals, dim=1)
-        query = torch.cat((self.tensor([s.last_token for s in batch])[:, None], proposal), dim=1)
+        query = torch.cat((last[:, None], proposal), dim=1)
         lengths = [d + 1 for d in depths]
         flat_rows = self.tensor([i for i, length in enumerate(lengths) for _ in range(length)])
         flat_cols = self.tensor([i for length in lengths for i in range(length)])
         positions = self.context(starts, lengths, [s.block_table for s in batch])
         query_ids = query[flat_rows, flat_cols]
-        begin, forward_end, verify_end = self.verify_events
+        begin, forward_end, verify_end = (tuple(torch.cuda.Event(enable_timing=True) for _ in range(3))
+                                           if defer else self.verify_events)
         prepared = perf_counter()
         begin.record()
         try:
@@ -223,7 +245,7 @@ class SpeculativeRunner:
                 hidden, features = self.runner.model.model(query_ids, positions, self.feature_layers)
             else:
                 hidden, features = self.target_graph.forward(
-                    query_ids, positions, get_context(), lengths, [a + b for a, b in zip(starts, lengths)])
+                    query_ids, positions, get_context(), lengths)
             logits = self.runner.model.lm_head.project(hidden)
         finally:
             reset_context()
@@ -249,25 +271,37 @@ class SpeculativeRunner:
         packed = torch.cat((tokens, accepted[:, None]), dim=1)
         verify_end.record()
         if self.refresh_overlap:
-            host = self.host_result[:packed.size(0), :packed.size(1)]
+            index = int(previous is not None)
+            host = self.host_result[index, :packed.size(0), :packed.size(1)]
             host.copy_(packed, non_blocking=True)
-            self.result_ready.record()
+            self.result_ready[index].record()
             self.refresh_on_device(batch, rows, starts, lengths, tokens, accepted, features)
-            self.result_ready.synchronize()
+            if defer:
+                return host, self.result_ready[index], (begin, forward_end, verify_end), tokens, accepted, (prepared, started, launched)
+            self.result_ready[index].synchronize()
             packed = host.tolist()
         else:
             packed = packed.tolist()
-        self.last_timing = dict(cpu_prepare=prepared-started, cpu_launch=launched-prepared,
+        timing = self.timing((begin, forward_end, verify_end), (prepared, started, launched))
+        return self.finish_verification(batch, depths, packed, timing), features, lengths
+
+    def timing(self, events, times):
+        begin, forward_end, verify_end = events
+        prepared, started, launched = times
+        return dict(cpu_prepare=prepared-started, cpu_launch=launched-prepared,
                                 cpu_sample_wait=perf_counter()-launched,
                                 gpu_forward=begin.elapsed_time(forward_end)/1000,
                                 gpu_sample=forward_end.elapsed_time(verify_end)/1000)
+
+    def finish_verification(self, batch, depths, packed, timing):
+        self.last_timing = timing
         if self.curve is not None:
             for seq, depth, row in zip(batch, depths, packed):
                 accepted = row[-1]
                 rates = self.history.setdefault(seq.seq_id, [0.55] * self.depth)
                 for position in range(min(depth, accepted + 1)):
                     rates[position] = 0.85 * rates[position] + 0.15 * (position < accepted)
-        return [row[:row[-1] + 1] for row in packed], features, lengths
+        return [row[:row[-1] + 1] for row in packed]
 
     def refresh_on_device(self, batch, slots, starts, lengths, tokens, accepted, features):
         """Enqueue draft repair from GPU acceptance counts before host commit."""
@@ -276,13 +310,8 @@ class SpeculativeRunner:
         columns = torch.arange(width, device=self.device)
         kept = accepted.to(torch.long) + 1
         live = columns[None, :] < kept[:, None]
-        # Keep the device queue asynchronous after recording the D2H fence.
-        def upload(values, dtype):
-            host = torch.tensor(values, dtype=dtype, device='cpu', pin_memory=True)
-            return host.to(self.device, non_blocking=True)
-
-        metadata = upload([starts, slots, [0, *accumulate(lengths[:-1])]], torch.long)
-        starts_gpu, draft_slots, query_starts = metadata.unbind(0)
+        starts_gpu = starts if isinstance(starts, torch.Tensor) else self.tensor(starts)
+        draft_slots, query_starts = self.tensor([slots, [0, *accumulate(lengths[:-1])]]).unbind(0)
         positions = starts_gpu[:, None] + columns
         slot_map = draft_slots[:, None] * (self.width * self.block_size) + positions
         slot_map = slot_map.masked_fill(~live, -1).int().flatten()
@@ -301,7 +330,7 @@ class SpeculativeRunner:
         pages = draft_slots.int()[:, None] * self.width
         pages = pages + torch.arange(self.width, device=self.device, dtype=torch.int32)
         tables = torch.stack((pages, torch.zeros_like(pages)), dim=1).flatten(0, 1)
-        max_k = min(self.runner.config.max_model_len, max(starts) + width)
+        max_k = self.runner.config.max_model_len
         set_context(True, cu_q, cu_k, width, max_k, slot_map, block_tables=tables)
         try:
             logits, hidden = self.draft(ids, positions, inputs)

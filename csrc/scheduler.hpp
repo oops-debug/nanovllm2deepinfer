@@ -177,7 +177,38 @@ public:
         return depths;
     }
 
-    int commit_speculative(const Batch& batch, const std::vector<std::vector<Token>>& tokens) {
+    // The second verification can touch up to two full query windows. Reserve
+    // their pages atomically before either window is submitted to the host.
+    bool reserve_speculative_pair(const Batch& batch) {
+        if (!waiting_.empty() || !prompted_.empty() || batch.size() != running_.size()) {
+            return false;
+        }
+        int extra = 0;
+        for (const auto& seq : batch) {
+            const int queries = seq->num_scheduled_tokens;
+            const int bound = seq->num_cached_tokens + 2 * queries;
+            if (!seq->sampling.ignore_eos || seq->finished() || queries < 2 ||
+                bound >= max_model_len_ || seq->completion_tokens() + 2 * queries >= seq->sampling.max_tokens) {
+                return false;
+            }
+            extra += std::max(0, (bound + block_size_ - 1) / block_size_ -
+                              static_cast<int>(seq->block_table.size()));
+        }
+        if (extra > blocks.free_count()) {
+            return false;
+        }
+        for (const auto& seq : batch) {
+            const int bound = seq->num_cached_tokens + 2 * seq->num_scheduled_tokens;
+            while (std::ssize(seq->block_table) * block_size_ < bound) {
+                seq->block_table.push_back(blocks.allocate_block());
+            }
+        }
+        ++decode_step_;
+        return true;
+    }
+
+    int commit_speculative(const Batch& batch, const std::vector<std::vector<Token>>& tokens,
+                           bool keep_next = false) {
         if (batch.size() != tokens.size()) {
             throw std::invalid_argument("one verified token list per sequence required");
         }
@@ -192,6 +223,7 @@ public:
         int committed = 0;
         for (std::size_t i = 0; i < batch.size(); ++i) {
             auto& seq = *batch[i];
+            const int next_queries = keep_next ? seq.num_scheduled_tokens : 0;
             int count = 0;
             for (Token token : tokens[i]) {
                 if (seq.finished()) {
@@ -208,8 +240,8 @@ public:
             seq.num_scheduled_tokens = count;
             blocks.hash_blocks(seq);
             seq.num_cached_tokens += count;
-            seq.num_scheduled_tokens = 0;
-            const int retained = (seq.num_cached_tokens + block_size_ - 1) / block_size_;
+            seq.num_scheduled_tokens = next_queries;
+            const int retained = (seq.num_cached_tokens + next_queries + block_size_ - 1) / block_size_;
             while (std::ssize(seq.block_table) > retained) {
                 blocks.unpin(seq.block_table.back());
                 seq.block_table.pop_back();
