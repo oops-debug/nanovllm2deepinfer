@@ -14,3 +14,5 @@ A100 可继续做统一引擎类型、同形状正确性及 H2D 重叠。V4.1 �
 sha256sum -c SHA256SUMS
 tar -xzf results.tar.gz
 ```
+
+2026-12-10 增加层间 H2D 窗口探针：四条 1,536-token KV 状态共 191,102,976 字节，串行/第 0 层后启动 copy stream 各 10 轮。首 decode step 墙钟中位数 108.08/100.77 ms；trace 显示 7.874 ms H2D 中，kernel 区间并集交叠 1.710 ms。只证明部分重叠，未完成整段传输隐藏或完整 4P+4D 接入验收。归档只含记录、token、硬件、脚本和 trace，不含权重/KV 张量。
