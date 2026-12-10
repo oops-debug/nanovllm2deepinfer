@@ -4,12 +4,33 @@
   "files": {
     "doc/results/ch6-a100/6.2/epd-concurrent.json": "f073f617b2a2cd1093b25c5105d73c2f2b76f9938915c6820a0550642b46c1b5",
     "doc/results/ch6-a100/6.2/epd-service.json": "7727ee45bb014906c67786804f19e696ac10de25262fecf611366cf9050c55d2",
-    "doc/results/raw/6.2/README.md": "2e6212aefe811959b20524b589679c07b650ec5fcb0d3126e17f5ad64e29e3c2",
-    "doc/results/raw/6.2/SHA256SUMS": "79e9e23def31356f9a4e6f028849a7ec6a6eb62f76101b2612e413936df7bf0f",
+    "doc/results/raw/6.2/README.md": "098d082203c152e5815f1b2fa7ff8d013389a130b6513b9d7dbd17ecc3dbb347",
+    "doc/results/raw/6.2/SHA256SUMS": "64247d2017c0cbf647d5c8ca44f5aecf5e6e2f5eb60c05ed8709204f2b0e5ae0",
     "doc/results/raw/6.2/a100-6.2-followup.tar.gz": "875ed3f15fb643b84fc6885560d24a53ace83d163760a868f5396858fb47d3e4",
-    "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225"
+    "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225",
+    "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463"
   },
-  "server_archives": {},
+  "server_archives": {
+    "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": {
+      "sha256": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463",
+      "host": "115.190.179.234",
+      "files": {
+        "run.sh": "714a9b54af7fc06f40f8b1459df8835cd118d486aec95beee4b0c0a8dbec6bbf",
+        "source.tar.gz": "b610ad0f7d8b722e467fc83f0a4c23f480ecc9e5728882b1a03361d670e660e5",
+        "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results/http.log": "92ec19822da64f59e14bbbd605a3462dccaed5de75778902b12352d0f0e7042b",
+        "results/http-0-cap1.json": "b71929b950601b7ee5495ed7879703e54c030067e384628507e6e362a0332b62",
+        "results/hardware.csv": "cda98a1a86f342e9d66062f682be7c5cd1a01f64d3444f7f4634af210a1313c1",
+        "results/hostname.txt": "b9806936518bfbf198981bc48e33bef70f30a3bba7282a23cdbc260d384709fa",
+        "results/http-2-cap8.json": "464995691ea4ff2c7b4522b9ac905bcbd49f97c63ca75e74f44e241f5b8e9556",
+        "results/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results/http-3-cap1.json": "d9f364b844abe384e3a55758db34f2705f92ac41bc4257f8b1d6537eb9c37fac",
+        "results/http-1-cap8.json": "f9aa1ad5838a30d756042433622910dd4746e8014b159254541565e2d85e5a84",
+        "results/pytest.log": "b53c6ac2f8af1100622315726bdac768e8ec3bacb9c5f56aa359ef1646ff5f48"
+      }
+    }
+  },
   "batched_streaming": {
     "archive": "a100-6.2-batched-streaming.tar.gz",
     "sha256": "64ebbf0f5994d1f2ae562a22a7b7be17135ce2e9c4062b797e39c3abb5dbe34a",
