@@ -1,0 +1,14 @@
+{
+  "validation_snapshot": "fba62f87fb8218fd42fc2f974a3b38358a881438",
+  "learning_snapshot": "c32d49ee81b25a2114e2178e2612907b66940a84",
+  "files": {
+    "doc/results/ch5-a100/5.2/nsys-ep/ep2.nsys-rep": "c035305f74a5ea8452964dcf8e1a1fb8c91c609e7a6ae30557460f90ab05d746",
+    "doc/results/ch5-a100/5.2/nsys-ep/ep2.sqlite": "fbe36e7d680095982634778eb447e6a16dc5682d1641ff4c07ed2662126a729d",
+    "doc/results/ch5-a100/5.2/nsys-ep/ep2_cuda_gpu_kern_sum.csv": "38861367246547dc65103770fb7c03963f53c8107731c7b43a28b7f47f1f0ce0",
+    "doc/results/ch5-a100/5.2/run-ch52-nsys.sh": "8e804c9172e799597405ae7f509bfb5bf0f04d50165772b260c3375130696a33",
+    "doc/results/raw/5.2/README.md": "e1cf1f365820c8243561adb098abb2eb6393507301edbb14ca016ba3b4036c9d",
+    "doc/results/raw/5.2/SHA256SUMS": "64ac972ad07a5ab08386885ca37e6da4d225f1d278f1fe55749ec9f485df767c",
+    "doc/results/raw/5.2/a100-5.2-server-records.tar.gz": "48ce5150f3552e64a0f8545af703964396ee33b275b8c5efd4568eb265566144"
+  },
+  "server_archives": {}
+}
