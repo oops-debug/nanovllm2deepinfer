@@ -1,9 +1,0 @@
-........................................................................ [ 55%]
-..........................................................               [100%]
-=============================== warnings summary ===============================
-tests/test_2_7.py::test_launch_guard_rejects_implicit_sync
-  /home/liujiale/nanovllm2deepinfer-ch2.1/out/venv/lib/python3.10/site-packages/torch/cuda/__init__.py:1067: UserWarning: Synchronization debug mode is a prototype feature and does not yet detect all synchronizing operations (Triggered internally at /pytorch/torch/csrc/cuda/Module.cpp:915.)
-    torch._C._cuda_set_sync_debug_mode(debug_mode)
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-130 passed, 1 warning in 241.21s (0:04:01)
