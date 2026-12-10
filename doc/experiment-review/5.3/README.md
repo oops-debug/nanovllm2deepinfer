@@ -14,3 +14,5 @@ A100 可继续测真实 KV 压力回退。C++ 调度器和 ZOS 需先实现组�
 sha256sum -c SHA256SUMS
 tar -xzf results.tar.gz
 ```
+
+`a100-5.3-kv-pressure.tar.gz` 收录四卡和八卡 KV 压力实验的逐 rank 记录、启动日志与专项回归结果。两档卡数的投票回退、抢占重试和请求页归还均通过。复跑命令见验证分支的 5.3 报告。

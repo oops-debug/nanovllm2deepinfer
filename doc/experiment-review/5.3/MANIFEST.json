@@ -15,5 +15,11 @@
     "doc/results/raw/5.3/SHA256SUMS": "23f35aa28f58946bda289f27c93d9a02150bc0890908e2ebf65df05ab6e979d7",
     "doc/results/raw/5.3/a100-5.3-server-records.tar.gz": "26064d383b98643e3c9a6a53c420018b72c131cd168a73e855c34bab704d7336"
   },
-  "server_archives": {}
+  "server_archives": {},
+  "kv_pressure": {
+    "archive": "a100-5.3-kv-pressure.tar.gz",
+    "sha256": "a0512bcce750e28051ebb2c3e98c1189f46c1ade87a6689a218340c6a03ba73b",
+    "source": "/local/liujiale/ch53-pressure/results",
+    "engine_snapshot": "cbd7f0bf165fda5274ae7e4fd2a21e889504c128"
+  }
 }
