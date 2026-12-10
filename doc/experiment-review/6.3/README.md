@@ -16,3 +16,5 @@ tar -xzf results.tar.gz
 ```
 
 `a100-6.3-batched-routing.tar.gz` 保存两次批量路由实验的完整数据、日志与复跑入口。
+
+`a100-6.3-trace-control.tar.gz` 包含实时调度记录、跨卡重放输出和单卡 prefill 对照。固定调度的 140 条续写逐 token 一致。

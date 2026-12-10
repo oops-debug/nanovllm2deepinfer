@@ -16,17 +16,18 @@ def quota(prompt_tokens, output_tokens):
     return prompt_tokens * (prompt_tokens + output_tokens) + output_tokens**2
 
 
-def serve(rank, model, inbox, events, port, batched=False):
+def serve(rank, model, inbox, events, port, batched=False, trace_dir=None):
     os.environ['CUDA_VISIBLE_DEVICES'] = str(rank)
     os.environ['NANOVLLM_RENDEZVOUS'] = f'tcp://127.0.0.1:{port + rank}'
     from nanovllm import LLM, SamplingParams
 
-    engine = LLM(model, enforce_eager=True, max_model_len=2048, max_num_batched_tokens=4096,
-                 max_num_seqs=8, gpu_memory_utilization=.53)
+    engine = make_engine(LLM, model)
     engine.generate([[1] * 64], SamplingParams(temperature=0., max_tokens=4, ignore_eos=True), use_tqdm=False)
+    engine.step_records.clear()
+    engine.request_records.clear()
     events.put(('ready', rank))
     if batched:
-        serve_batched(rank, engine, inbox, events, SamplingParams)
+        serve_batched(rank, engine, inbox, events, SamplingParams, trace_dir)
         return
     while (job := inbox.get()) is not None:
         request_id, prompt, output = job
@@ -44,10 +45,23 @@ def serve(rank, model, inbox, events, port, batched=False):
                                  first=record.token_times[0], tokens=result['token_ids'])))
 
 
-def serve_batched(rank, engine, inbox, events, sampling_params):
+def make_engine(llm, model):
+    return llm(model, enforce_eager=True, max_model_len=2048, max_num_batched_tokens=4096,
+               max_num_seqs=8, gpu_memory_utilization=.53)
+
+
+def batch_signature(records, logical_ids):
+    return [dict(prefill=r.is_prefill, tokens=r.num_tokens,
+                 requests=[logical_ids[seq] for seq in r.seq_ids]) for r in records]
+
+
+def serve_batched(rank, engine, inbox, events, sampling_params, trace_dir=None):
     active = {}
     max_decode_batch = 0
+    trace = []
     while True:
+        admissions = []
+        reset = not active
         while len(active) < 8:
             try:
                 job = inbox.get_nowait() if active else inbox.get()
@@ -55,15 +69,23 @@ def serve_batched(rank, engine, inbox, events, sampling_params):
                 break
             if job is None:
                 assert not active and engine.is_finished()
+                if trace_dir is not None:
+                    (trace_dir / f'rank-{rank}.json').write_text(json.dumps(trace) + '\n', encoding='utf-8')
                 return
-            request_id, prompt, output = job
+            *trial, request_id, prompt, output = job
             if not active:
                 engine.scheduler.block_manager.clear_prefix_cache()
                 max_decode_batch = 0
             admitted = perf_counter()
             seq = engine.add_request(prompt, sampling_params(temperature=0., max_tokens=output, ignore_eos=True))
             active[seq] = (request_id, admitted, output)
+            admissions.append(request_id)
+            if trial:
+                trial_id, = trial
         finished, scheduled_tokens = engine.step()
+        if trace_dir is not None:
+            signature = batch_signature(engine.step_records, {seq: job[0] for seq, job in active.items()})
+            trace.append(dict(trial=trial_id, admissions=admissions, reset=reset, batches=signature))
         max_decode_batch = max(max_decode_batch, -scheduled_tokens)
         records = {record.seq_id: record for record in engine.request_records}
         for item in finished:
@@ -87,7 +109,7 @@ def make_requests():
     return jobs
 
 
-def replay(policy, jobs, inboxes, events, workers):
+def replay(policy, jobs, inboxes, events, workers, trial_id=None):
     balances = [0] * len(inboxes)
     depth = [0] * len(inboxes)
     reserved_pages = [0] * len(inboxes)
@@ -137,7 +159,8 @@ def replay(policy, jobs, inboxes, events, workers):
             balances[rank] += cost
             reserved_pages[rank] += pages
             depth[rank] += 1
-            inboxes[rank].put((next_id, prompt, output))
+            job = (next_id, prompt, output)
+            inboxes[rank].put(job if trial_id is None else (trial_id, *job))
             next_id += 1
     assert not outstanding and not any(balances) and not any(depth) and not any(reserved_pages)
     duration = max(row['latency_ms']/1000 + jobs[row['id']][0] for row in rows)
@@ -153,24 +176,34 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--port', type=int, default=24930)
     parser.add_argument('--batched', action='store_true')
+    parser.add_argument('--trace-dir', type=Path, help='Record admission and execution order with --batched')
     args = parser.parse_args()
+    if args.trace_dir is not None:
+        if not args.batched:
+            parser.error('--trace-dir requires --batched')
+        args.trace_dir.mkdir(parents=True, exist_ok=True)
     ctx = mp.get_context('spawn')
     inboxes = [ctx.Queue(), ctx.Queue()]
     events = ctx.Queue()
-    workers = [ctx.Process(target=serve, args=(rank, args.model, inbox, events, args.port, args.batched))
+    workers = [ctx.Process(target=serve, args=(rank, args.model, inbox, events, args.port, args.batched, args.trace_dir))
                for rank, inbox in enumerate(inboxes)]
     for worker in workers:
         worker.start()
     try:
         assert {events.get(timeout=100) for _ in workers} == {('ready', rank) for rank in range(len(workers))}
         data = []
+
+        def run_trial(policy):
+            trial_id = len(data) if args.trace_dir is not None else None
+            data.append(replay(policy, make_requests(), inboxes, events, workers, trial_id))
+
         policies = ['round-robin', 'live-quota']
         if args.batched:
             policies.append('kv-and-count')
-            data.append(replay('round-robin', make_requests(), inboxes, events, workers))
+            run_trial('round-robin')
             data[0]['warmup'] = True
         for policy in policies + policies[::-1]:
-            data.append(replay(policy, make_requests(), inboxes, events, workers))
+            run_trial(policy)
         expected = [r['tokens'] for r in data[int(args.batched)]['requests']]
         for trial in data:
             trial['continuation_mismatches'] = sum(r['tokens'] != baseline for r, baseline in
