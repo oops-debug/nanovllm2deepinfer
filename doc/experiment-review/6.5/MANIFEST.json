@@ -1,0 +1,16 @@
+{
+  "validation_snapshot": "991e0f608fc7418f19d4b17ecea81a1c618ffe3a",
+  "learning_snapshot": "efb85c29b2302919de59c7691e202ef0f5042edb",
+  "files": {
+    "doc/results/ch6-a100/6.5/recipe-replay-sse.json": "751dc8e257b8f1ba7f8f205edd4f942940200594e66f7e27074920d427f15aa1",
+    "doc/results/ch6-a100/6.5/recipe-replay-tools.json": "9b2b6d43d681f2209a9944edcb592236e19c02baaba158d66787f58cf35a7e48",
+    "doc/results/ch6-a100/6.5/recipe-replay.json": "527cdf7e8f4f918eb704a583612dc70d026cd777253373bf3eea3bc2a25f669b",
+    "doc/results/ch6-a100/6.5/regression-a100.txt": "495d5cfdc97ca0bc59eaff14680b006ec71e7b6a41d9d52eb2bb2dccb549bd74",
+    "doc/results/raw/6.5/README.md": "addcea0709bf053ab269344697486ca0b6dc07e37653fc5846a10c1ea47bce8f",
+    "doc/results/raw/6.5/SHA256SUMS": "d01d3195327a958d097a3d396083ec222f3892a635815b444119d82ca79cd9df",
+    "doc/results/raw/6.5/a100-6.5-followup.tar.gz": "600abc14bc705fd410d33dad44eddaf8564255ddb64646cb1a21cc85da3c0273",
+    "doc/results/raw/6.5/a100-6.5-server-records.tar.gz": "e23d4cafe6a9f9645443624cd02380ff2a213463fb90f1705c89976639140774",
+    "doc/results/raw/6.5/a100-6.5-tools.tar.gz": "a2ec7e590233b13851878a708c23320ff7e1f08633534c18444cdcc2356f163f"
+  },
+  "server_archives": {}
+}
