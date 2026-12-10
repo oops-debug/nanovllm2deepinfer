@@ -37,3 +37,5 @@
 补测原始包 `a100-5.6-overlap-20261210.tar.gz` 来自 `115.190.179.234`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.6/MANIFEST.json)。
 
 补测原始包 `a100-5.6-layer-window-overlap-20261210.tar.gz` 来自 `115.190.179.234`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.6/MANIFEST.json)。
+
+补测包 [`a100-5.6-imported-continuation-20261210.tar.gz`](a100-5.6-imported-continuation-20261210.tar.gz) 来自同一节点，含逐轮 token、复制后导入结果、GPU trace、硬件拓扑、日志、探针及启动脚本，不含权重或 KV 张量。成员哈希见同一清单。
