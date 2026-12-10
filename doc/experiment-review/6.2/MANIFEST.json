@@ -4,12 +4,13 @@
   "files": {
     "doc/results/ch6-a100/6.2/epd-concurrent.json": "f073f617b2a2cd1093b25c5105d73c2f2b76f9938915c6820a0550642b46c1b5",
     "doc/results/ch6-a100/6.2/epd-service.json": "7727ee45bb014906c67786804f19e696ac10de25262fecf611366cf9050c55d2",
-    "doc/results/raw/6.2/README.md": "8e74ce49cf4a4de5bb26313571b4e3f44521099c015e833df97c8c17494ef349",
-    "doc/results/raw/6.2/SHA256SUMS": "aa32f5000db599e8ecdd4e2ec76e2385bd7bc916a1c6383d4491cdd950d37ba6",
+    "doc/results/raw/6.2/README.md": "3bdde1247e11b68d96854e3221a60b966c479c1b9a4edc80c7dd89e4dd382fc2",
+    "doc/results/raw/6.2/SHA256SUMS": "46401a05de71e9734772e899a3160dd10c9f13b88077b0be1f68bf68343da34f",
     "doc/results/raw/6.2/a100-6.2-followup.tar.gz": "875ed3f15fb643b84fc6885560d24a53ace83d163760a868f5396858fb47d3e4",
     "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225",
     "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463",
-    "doc/results/raw/6.2/a100-6.2-cross-host-20261210.tar.gz": "c833cc7c41d25c476e67399a21bd33fe3a2f76d733b3fddc6b60aae0fb28ca0a"
+    "doc/results/raw/6.2/a100-6.2-cross-host-20261210.tar.gz": "c833cc7c41d25c476e67399a21bd33fe3a2f76d733b3fddc6b60aae0fb28ca0a",
+    "doc/results/raw/6.2/a100-6.2-burst-20261210.tar.gz": "60390b804482c38f384cc9afa460013dd8acb370f138b5fa1f49bdfd6fd94fa3"
   },
   "server_archives": {
     "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": {
@@ -43,6 +44,28 @@
         "SHA256SUMS": "b1167c77e69fbe6a759fc637db741952f278486fc535cfc88703c74528a6ef47",
         "decode-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "prefill-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "doc/results/raw/6.2/a100-6.2-burst-20261210.tar.gz": {
+      "sha256": "60390b804482c38f384cc9afa460013dd8acb370f138b5fa1f49bdfd6fd94fa3",
+      "host": "115.190.179.234",
+      "files": {
+        "epd_burst.py": "79528faff0c4f814845b04330a9bdcea96dc99fcafc7741059308021cd0ee440",
+        "epd_service.py": "9c24ecdb8f94d30fd036b70b8e0428fc553cb25f8f0d9395564abab356647c5f",
+        "run.sh": "7d5a0969c73f2eac791d89f1c2d3d59ac5a6df10eae70fac913eb6eabbbfe7a3",
+        "SHA256SUMS": "717efd53dbcdf06a07727de370350a593cc4209630f730124205ad88c6ffe8d4",
+        "results/burst-0-cap1.json": "1c4dcef48e26ba2004d880cea5d294f7498ebf969fdec3ff316031ab43e79e39",
+        "results/burst-1-cap8.json": "ebf8f65def5963686b0fa6c8a0eaa3f3baa63bce367c3989fa0c41de290088a6",
+        "results/burst-2-cap8.json": "cef25d686a76678e99d541250708c7cb59aef7a5f698a20cce3df2c5d9cc36a8",
+        "results/burst-3-cap1.json": "682e790468b21e011f4181d91674bc9e18cd8df5eede7e1f9884cb76e6756171",
+        "results/burst.log": "3e80f2b6977d990b2e680cf04b8e8eef4113000581ebe7f97e1e7690f1e7514e",
+        "results/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results/hardware.csv": "b572918e64d70c1139518fceb88dded9ef8db8b621bb3d965306047866ebfcb0",
+        "results/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results/hostname.txt": "b9806936518bfbf198981bc48e33bef70f30a3bba7282a23cdbc260d384709fa",
+        "results/start.txt": "cf0eb96d382f8026620ae743deac2de2c86c2253801c1b594479fa0ff9955a42",
+        "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results/source-SHA256SUMS": "52ee4647ade549ec80fc1d278f87899389a7787b9338b4c95b586e3d4fa24a72"
       }
     }
   },
