@@ -4,11 +4,12 @@
   "files": {
     "doc/results/ch6-a100/6.2/epd-concurrent.json": "f073f617b2a2cd1093b25c5105d73c2f2b76f9938915c6820a0550642b46c1b5",
     "doc/results/ch6-a100/6.2/epd-service.json": "7727ee45bb014906c67786804f19e696ac10de25262fecf611366cf9050c55d2",
-    "doc/results/raw/6.2/README.md": "098d082203c152e5815f1b2fa7ff8d013389a130b6513b9d7dbd17ecc3dbb347",
-    "doc/results/raw/6.2/SHA256SUMS": "64247d2017c0cbf647d5c8ca44f5aecf5e6e2f5eb60c05ed8709204f2b0e5ae0",
+    "doc/results/raw/6.2/README.md": "8e74ce49cf4a4de5bb26313571b4e3f44521099c015e833df97c8c17494ef349",
+    "doc/results/raw/6.2/SHA256SUMS": "aa32f5000db599e8ecdd4e2ec76e2385bd7bc916a1c6383d4491cdd950d37ba6",
     "doc/results/raw/6.2/a100-6.2-followup.tar.gz": "875ed3f15fb643b84fc6885560d24a53ace83d163760a868f5396858fb47d3e4",
     "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225",
-    "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463"
+    "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463",
+    "doc/results/raw/6.2/a100-6.2-cross-host-20261210.tar.gz": "c833cc7c41d25c476e67399a21bd33fe3a2f76d733b3fddc6b60aae0fb28ca0a"
   },
   "server_archives": {
     "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": {
@@ -28,6 +29,20 @@
         "results/http-3-cap1.json": "d9f364b844abe384e3a55758db34f2705f92ac41bc4257f8b1d6537eb9c37fac",
         "results/http-1-cap8.json": "f9aa1ad5838a30d756042433622910dd4746e8014b159254541565e2d85e5a84",
         "results/pytest.log": "b53c6ac2f8af1100622315726bdac768e8ec3bacb9c5f56aa359ef1646ff5f48"
+      }
+    },
+    "doc/results/raw/6.2/a100-6.2-cross-host-20261210.tar.gz": {
+      "sha256": "c833cc7c41d25c476e67399a21bd33fe3a2f76d733b3fddc6b60aae0fb28ca0a",
+      "host": "115.190.179.234+115.190.183.164",
+      "files": {
+        "cross_host_pd.py": "c9e420fd430183586ec0f3cc0f3be5f5ea6a295936ea764ea7ed7fedb6260439",
+        "cross_host_client.py": "245667836adef401e37249e43327cc900c69ba9108ee3b2275f6930007be7dff",
+        "cross-host-final.json": "83ea1e62c04b934dbc42f4f055bb9385f7a2e8d7cbec698e64e2713ca86354bb",
+        "node01-hardware-network.txt": "7b10b5d4378c8d12bd3cde15e74f0156bf6fafa4e6d1a417c5d87aef69e162e8",
+        "node02-hardware-network.txt": "c0fc205b62e0990e9e5c23f9a1bac63ffa35ec3699faded73cc70a21cf13fe7f",
+        "SHA256SUMS": "b1167c77e69fbe6a759fc637db741952f278486fc535cfc88703c74528a6ef47",
+        "decode-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "prefill-final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       }
     }
   },
