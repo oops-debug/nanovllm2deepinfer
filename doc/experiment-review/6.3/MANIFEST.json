@@ -14,5 +14,10 @@
     "archive": "a100-6.3-batched-routing.tar.gz",
     "sha256": "3591341dd66bdb091aa90038235e284ef0d7cd1f08cbed7e4dd8c9d326f24358",
     "source": "/local/liujiale/ch51-a100/results"
+  },
+  "trace_control": {
+    "archive": "a100-6.3-trace-control.tar.gz",
+    "sha256": "558aca376ac9563cce481e718e66ab5a162e6e298160ca60a443e76f02de3ff5",
+    "source": "/local/liujiale/ch51-a100/results/dp-trace-control"
   }
 }
