@@ -69,11 +69,12 @@
     "doc/results/ch5-a100/5.5/v2-prefill/results/size-8/65536-rank-6.json": "24af4970417f7ec44d842258f0581b15bb00ed0d645dfa8aa5a058d51ed65b67",
     "doc/results/ch5-a100/5.5/v2-prefill/results/size-8/65536-rank-7.json": "bebbd96c77e7c55f97a7532092592757660dcdb86b0feca9f36ce8419d168beb",
     "doc/results/ch5-a100/5.5/v2-prefill/run-ch55-v2.sh": "173d8a616e391358fad7228003bee542f163a40d8fa9437160dc601e3972b9d1",
-    "doc/results/raw/5.5/README.md": "61632440d6e608575a1b6c0127ad0748e23f8a306dcfcdf3e754fe367a80d28c",
-    "doc/results/raw/5.5/SHA256SUMS": "4463563821629e96476e23b2aee6650de0c264749f0026969d8b68e367ebfc6a",
+    "doc/results/raw/5.5/README.md": "b062a9b98ec097f36b68e44ee572e5a9ff10aee960c9d385a6dca6e2be82d7ad",
+    "doc/results/raw/5.5/SHA256SUMS": "2548c62ae0b1c1844952db18daa7dd888a5ef3ea31678f7c8fe0de601c7f3dc5",
     "doc/results/raw/5.5/a100-5.5-followup.tar.gz": "1bbdc2fc29e035b6c7104e3ec8e032a91c3dc7428ca938c554f3a5edef362c27",
     "doc/results/raw/5.5/a100-5.5-server-records.tar.gz": "d3508c4f43927b61891e650909fb65b55d619ac09c602286c19f162ca39584d5",
-    "doc/results/raw/5.5/a100-5.5-cp-repeat-20261210.tar.gz": "e83a2feffd01c1aa9f3507812a903b50560754c0619176f7b2c877852d6e4125"
+    "doc/results/raw/5.5/a100-5.5-cp-repeat-20261210.tar.gz": "e83a2feffd01c1aa9f3507812a903b50560754c0619176f7b2c877852d6e4125",
+    "doc/results/raw/5.5/a100-5.5-cp64-repeat-20261210.tar.gz": "5718cd5e090ef19840188327d32ef75d1c947aac6b98cceffdf9ea44faac326b"
   },
   "server_archives": {
     "5.5-audit.tar.gz": "61376d8d49f4103952d0c7774983e40868c026c9bafbcece5c6e49ff36367de9",
@@ -133,6 +134,40 @@
         "results/16384-text-rep1-cp4.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "results/16384-random-rep3-cp1.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "results/summary.json": "cdd746b5a46041616ab4864fc34c9e052a3cd5e8dde924399ab2611e70ca991d"
+      }
+    },
+    "doc/results/raw/5.5/a100-5.5-cp64-repeat-20261210.tar.gz": {
+      "sha256": "5718cd5e090ef19840188327d32ef75d1c947aac6b98cceffdf9ea44faac326b",
+      "host": "115.190.217.184",
+      "files": {
+        "source.tar.gz": "295a159d0e8c68bb9152998afc9ab7b549a0c14cbd2126a8dcadce84eed07d40",
+        "run.sh": "f0d81e890981cd90402a30f303c767f1f7351f42db215ed702558ab1ee583a1f",
+        "results-64k-repeat/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results-64k-repeat/cp1-rep2.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/cp1-rep2/cp1-rank-0.json": "5c78073ec63d0e54f29ee5cb8785b462eea7760b6a32adb438cfd348c14d2c17",
+        "results-64k-repeat/cp4-rep3.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/cp1-rep1.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/cp4-rep3/cp4-rank-0.json": "16bdd3fb053ce3b60223e892abbcf7674d8d9be60e698eafea939e1153765423",
+        "results-64k-repeat/cp4-rep3/cp4-rank-2.json": "b61a81e6e79157a20871618b94eacc19ebc9e9574e8c68fc0e6f7217cc970894",
+        "results-64k-repeat/cp4-rep3/cp4-rank-3.json": "b4f81233a9d9735fd1d81304836da67b292808ef746f088d0a637b9955d9270b",
+        "results-64k-repeat/cp4-rep3/cp4-rank-1.json": "3d1a7bf7fb4c6d75da197e24ffaec65771f520c40df4be735ead3dee7aec01e1",
+        "results-64k-repeat/cp4-rep2/cp4-rank-0.json": "2256f581e7fe89de23bad93c052a84287784139f208c1d5954e09a6b3b039448",
+        "results-64k-repeat/cp4-rep2/cp4-rank-2.json": "2ac6524b6df75ee20f19c05ac45fda9131021b0cc3c0b6713c7e46fd913e7c2e",
+        "results-64k-repeat/cp4-rep2/cp4-rank-3.json": "7c5ef27f7b0590010b6dee71f06ec4c1df63a1441b6d048828b0eb8a66273cda",
+        "results-64k-repeat/cp4-rep2/cp4-rank-1.json": "9976a2b9d7626d642d21e7f58e29eb165c2b326baa09248e10788eb56710b260",
+        "results-64k-repeat/cp1-rep3.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/cp4-rep1.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/hardware.csv": "3860789400fc1331684ba41e848391ada2eb74474d01090559d98fd8df152b3e",
+        "results-64k-repeat/cp1-rep3/cp1-rank-0.json": "555553c8210a5701ca3a87c01c2620f30dc654f585619f51501b5bbaaaf1e6d1",
+        "results-64k-repeat/cp1-rep1/cp1-rank-0.json": "56e991fc0d7e267668c7e9dd6cb59ea6fcb7143df16325176b739bfe780a8cab",
+        "results-64k-repeat/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results-64k-repeat/cp4-rep2.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-64k-repeat/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results-64k-repeat/cp4-rep1/cp4-rank-0.json": "1b168e1c4092d5ed4810fe200b03958f33ce625ed9874a3f233d534b0428422b",
+        "results-64k-repeat/cp4-rep1/cp4-rank-2.json": "4728097a3410bff31191a00da99fdf2bcef85a26257d61b9273d54de134ebd97",
+        "results-64k-repeat/cp4-rep1/cp4-rank-3.json": "8450cf5cabeb8711439707860361af69f6b1e3f689d3adf6e909f33d388b3691",
+        "results-64k-repeat/cp4-rep1/cp4-rank-1.json": "54657f0567d968e40b60eacfce652842658219773ace03f7a0e8a770ba6fd76d",
+        "results-64k-repeat/summary.json": "6dcb6380bc27b08dffe4da1ac8130334c9085df17001ec51dfbdd8b85524b7e4"
       }
     }
   }
