@@ -105,11 +105,31 @@ def main():
         assert torch.equal(actual_kv, expected_kv)
         assert output == expected
         assert not engine.scheduler.block_manager.used_block_ids
+        imported_outputs = {}
+        engine.scheduler.block_manager.clear_prefix_cache()
+        for local, request_id in enumerate((8, 9, 10, 11)):
+            job = next(j for j in jobs if j['id'] == request_id)
+            state = destination[local:local+1].flatten(2, 3)[:, :, :len(job['prompt'])].cpu()
+            assert torch.equal(state, inputs[request_id]['state'])
+            params = SamplingParams(temperature=0., max_tokens=job['output'], ignore_eos=True)
+            seq = try_admit_completion(engine, job['prompt'], params,
+                                       inputs[request_id]['first'], state)
+            assert seq is not None
+            seq_to_job[seq] = str(request_id)
+        while not engine.is_finished():
+            rows, _ = engine.step()
+            for row in rows:
+                imported_outputs[seq_to_job[row.seq_id]] = list(row.token_ids)
+        expected_imported = {str(i): expected[str(i)] for i in (8, 9, 10, 11)}
+        assert imported_outputs == expected_imported
+        assert not engine.scheduler.block_manager.used_block_ids
         return dict(mode=mode, wall_ms=wall_ms, first_step_wall_ms=first_step_wall_ms,
                     bytes=source.nbytes,
                     h2d_ms=copy_start.elapsed_time(copy_end),
                     decode_event_ms=decode_start.elapsed_time(decode_end),
                     token_match=True, kv_bitwise_equal=True,
+                    imported_continuations_match=True,
+                    imported_outputs=imported_outputs,
                     outputs=output)
 
     args.output.mkdir(parents=True, exist_ok=True)
