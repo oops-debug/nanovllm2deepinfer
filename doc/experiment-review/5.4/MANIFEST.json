@@ -27,8 +27,8 @@
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-5.json": "0a10ba383c07b24fc1c153f3447e59c3e2c66bb6fa18de87a3967713f68a3b09",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-6.json": "f1690c56d009da593848ce74bde2be8172b9ad802f2764401ff729376b0c8710",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-7.json": "a41dc848f264becf73a9b49f4ce813e65652d410c72048fd15be374df38df7da",
-    "doc/results/raw/5.4/README.md": "d5896d094722ec9357c41d4df78fc1e2cde5b69ba43e7fc5be24001da4663e28",
-    "doc/results/raw/5.4/SHA256SUMS": "98585118d26103b79fe545415908dcc436b1558ffe6c5165f9c0e8b76550d959",
+    "doc/results/raw/5.4/README.md": "eb07561c617b057bc7e718cfa14954282eee4e48bca5f8e88e32271b3b5fd100",
+    "doc/results/raw/5.4/SHA256SUMS": "061543b4ffff39d6fdf8d361af02d62014d8b417c379c71b07fd19c3c7ff80ec",
     "doc/results/raw/5.4/a100-5.4-cycles.tar.gz": "8f940e59ac6e121affb601e97b01b48c4066301f92bf15796623cb58082e4524",
     "doc/results/raw/5.4/a100-5.4-followup.tar.gz": "bcc7931fe9fc975fef90a9f56dd329eea8e301a73ba465b9eb42ff2f7c8be1cb",
     "doc/results/raw/5.4/a100-5.4-server-records.tar.gz": "7a95f814fd5722579221a4ee37c5627ead7fe9a4b387a989b66e313ce9465e01",
@@ -36,7 +36,8 @@
     "doc/results/raw/5.4/a100-5.4-online-ep8-20261210.tar.gz": "e4daf799b34be870cd63f7350c01ddbcb519d6ce58e79cfdd267893122930212",
     "doc/results/raw/5.4/a100-5.4-synthetic-hotspot-ep8-20261210.tar.gz": "dd801d8a7929de268b7c95914a672d30dcdf659d02a94788f96edae75b22c6ec",
     "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-shift-20261210.tar.gz": "d77bf4b663b0b923cc50546e224d1f84ef55eebb5d30d8d170b14dfca904b1ac",
-    "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-recovery-20261210.tar.gz": "8cbab795899119056169f1d960440e841abf27b812dcd384faf09bd5c900690d"
+    "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-recovery-20261210.tar.gz": "8cbab795899119056169f1d960440e841abf27b812dcd384faf09bd5c900690d",
+    "doc/results/raw/5.4/a100-5.4-kv-check-20261210.tar.gz": "2f137e984c2207755b846e9c74c2458e40cc8bd9dd174d346d7d40a45b46265a"
   },
   "server_archives": {
     "doc/results/raw/5.4/a100-5.4-online-ep4-20261210.tar.gz": {
@@ -416,6 +417,24 @@
         "results-shift-slow-ep4/run.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "results-shift-slow-ep4/rank-2.json": "167de243812bb0a6dcdd1064f01fa6f186c3e6c27bdae36ef2b2a68394817bff",
         "results-shift-slow-ep4/rank-3.json": "e405b523290069736b517128ab1524a19daf16425580f6ae8609a9e6a537a8ea"
+      }
+    },
+    "doc/results/raw/5.4/a100-5.4-kv-check-20261210.tar.gz": {
+      "sha256": "2f137e984c2207755b846e9c74c2458e40cc8bd9dd174d346d7d40a45b46265a",
+      "host": "115.190.179.234",
+      "files": {
+        "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results/rank-0.json": "9c9f9ceaa5cc02b54b4536f26e9e48eeb3f2288c6c122f5de1f40bdd91e56abf",
+        "results/hardware.csv": "b572918e64d70c1139518fceb88dded9ef8db8b621bb3d965306047866ebfcb0",
+        "results/rank-1.json": "b69389017570ad3b4bca453620fa8454958511326ed7cd1e0317a05ef74a09f0",
+        "results/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results/run.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results/rank-2.json": "4d86c47c73cab49fc4e24f45144032c2f6378c19d7927a2b512f5c4b67f1f4a7",
+        "results/rank-3.json": "dc48ce381442190153997eeae6ccc2e2fdce6374b1ba87db58e1493f08540de9",
+        "rerun.sh": "9383b08b6b315689f65c5d0e393c6bb6796e5bc55483aedeadc3eeac015bb153",
+        "eplb_hotspot_shift.py": "9fbad66d4a5d92daae62104a0b6c2051496ec7beb620d34df2372ee8dc729c28",
+        "a100-54-kv-source.tar.gz": "a7f36679e19a3dd84d7a7aece0a3fb6b06bbdab1a9386b45727dff0794d5487e"
       }
     }
   }

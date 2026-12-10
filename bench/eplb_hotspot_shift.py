@@ -2,6 +2,7 @@
 
 import argparse
 import atexit
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,21 @@ def run(engine, args):
         output, steps, migrations, window = {}, [], [], []
         per_layer = [None] * len(layers)
         handles = []
+        kv_checks = []
+        run_model = runner.run
+
+        def check_kv(seqs, is_prefill, **kwargs):
+            sampled = run_model(seqs, is_prefill, **kwargs)
+            for seq in seqs:
+                if seq.seq_id not in ids:
+                    continue
+                length = seq.num_cached_tokens + seq.num_scheduled_tokens
+                pages = (length + runner.block_size - 1) // runner.block_size
+                kv = runner.kv_cache[:, :, seq.block_table[:pages]].flatten(2, 3)
+                data = kv[:, :, :length].contiguous().view(torch.uint8).cpu().numpy()
+                kv_checks.append(dict(request=ids[seq.seq_id], prefill=is_prefill, length=length,
+                                      bytes=data.nbytes, sha256=hashlib.sha256(data).hexdigest()))
+            return sampled
 
         def capture(layer):
             def hook(module, inputs):
@@ -75,6 +91,8 @@ def run(engine, args):
 
         if probe:
             handles = [moe.grouped.register_forward_pre_hook(capture(i)) for i, (_, moe) in enumerate(layers)]
+        if probe and args.check_kv:
+            runner.run = check_kv
         try:
             while not engine.is_finished():
                 per_layer[:] = [None] * len(layers)
@@ -136,12 +154,14 @@ def run(engine, args):
                 layouts[:] = next_layouts
                 window.clear()
         finally:
+            if probe and args.check_kv:
+                runner.run = run_model
             for handle in handles:
                 handle.remove()
         tokens = [output[i] for i in range(args.batch)]
         assert all(len(row) == args.steps + 1 for row in tokens)
         assert not engine.scheduler.block_manager.used_block_ids
-        return dict(steps=steps, migrations=migrations, outputs=tokens)
+        return dict(steps=steps, migrations=migrations, outputs=tokens, kv_checks=kv_checks)
 
     wave()  # warm the requested batch before benchmarking
     baseline = wave(probe=True)
@@ -152,6 +172,12 @@ def run(engine, args):
                   synthetic_hotspot=args.synthetic_hotspot,
                   baseline=baseline, online=online, matched_batches=signature(baseline) == signature(online),
                   matched_outputs=baseline['outputs'] == online['outputs'])
+    if args.check_kv:
+        a, b = baseline['kv_checks'], online['kv_checks']
+        assert a and len(a) == len(b)
+        assert all((x['request'], x['prefill'], x['length']) == (y['request'], y['prefill'], y['length'])
+                   for x, y in zip(a, b, strict=True))
+        report['kv_mismatches'] = [i for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y]
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / f'rank-{rank}.json').write_text(json.dumps(report) + '\n', encoding='utf-8')
     assert report['matched_batches'] and report['matched_outputs']
@@ -171,6 +197,7 @@ def main():
                          help='route a fixed quarter of tokens through a moving six-expert hotspot')
     parser.add_argument('--switch-every', type=int, default=4,
                          help='move the hotspot after this many decode steps')
+    parser.add_argument('--check-kv', action='store_true', help='hash valid KV after each forward; not for timing')
     args = parser.parse_args()
     if min(args.batch, args.interval, args.cycles, args.extra_per_rank) < 1 or args.steps <= args.interval * args.cycles:
         parser.error('positive batch, interval, cycles and replicas required, with decode steps after the final migration')
