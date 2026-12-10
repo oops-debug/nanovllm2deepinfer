@@ -11,11 +11,26 @@
     "doc/results/ch5-a100/5.3/rank-6.json": "74a2e937a1b23bca183ccaa7aad0a6e368b23cce1d91da414136b691d50d1735",
     "doc/results/ch5-a100/5.3/rank-7.json": "e54cfb3ad974c270e797f135c4170ee80d512da7716d60e7b720d2dabb0b3509",
     "doc/results/ch5-a100/5.3/regression-a100.txt": "7e5b483cf4849597a72da32f81cbe2eba881d21c906a213cc1748d49918e9e43",
-    "doc/results/raw/5.3/README.md": "ef3a004e41b575faa394e617c6c983c637ae93a8904e1e25b6b4ce88b540ab1b",
-    "doc/results/raw/5.3/SHA256SUMS": "23f35aa28f58946bda289f27c93d9a02150bc0890908e2ebf65df05ab6e979d7",
-    "doc/results/raw/5.3/a100-5.3-server-records.tar.gz": "26064d383b98643e3c9a6a53c420018b72c131cd168a73e855c34bab704d7336"
+    "doc/results/raw/5.3/README.md": "0d7fe801e70810a249f9c463c8968e44522eb8b4e78f392636d3fc409f49a088",
+    "doc/results/raw/5.3/SHA256SUMS": "1bddda9ae148126b3d70dee9412aa6de21bdb8d08ada8c087eb922e6c521c1bb",
+    "doc/results/raw/5.3/a100-5.3-server-records.tar.gz": "26064d383b98643e3c9a6a53c420018b72c131cd168a73e855c34bab704d7336",
+    "doc/results/raw/5.3/a100-5.3-zos-input-cuda-20261210.tar.gz": "4b15cf092d19b1a5b9eabeb9a1cb45426e4095b648f6f72e3d71223eb85c269b"
   },
-  "server_archives": {},
+  "server_archives": {
+    "doc/results/raw/5.3/a100-5.3-zos-input-cuda-20261210.tar.gz": {
+      "sha256": "4b15cf092d19b1a5b9eabeb9a1cb45426e4095b648f6f72e3d71223eb85c269b",
+      "host": "115.190.217.184",
+      "files": {
+        "source.tar.gz": "b561836a2175c65ac001510482454aa96ad880f71c7de6fd8122bb86e0d633c7",
+        "run.sh": "9241aac8c3798c15033dec96532c05bae6452ecdceac27a3df1edf683b5ab929",
+        "launch.log": "7bf52c2b0b8c9eed011562b2d4fd011be47c8c126499d3345fe831014a1568a5",
+        "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results/hardware.csv": "6536fa00a7ceb82e09ab98a6ac19eba00b166dee5e9d2c0cb0e2e5b2b866de26",
+        "results/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results/pytest.log": "36680eac6eaed8cba5ff91611c835109401f821a18dd108b24536ab2cba2c4d1"
+      }
+    }
+  },
   "kv_pressure": {
     "archive": "a100-5.3-kv-pressure.tar.gz",
     "sha256": "a0512bcce750e28051ebb2c3e98c1189f46c1ade87a6689a218340c6a03ba73b",
