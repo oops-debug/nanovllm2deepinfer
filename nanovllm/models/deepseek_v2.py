@@ -3,6 +3,7 @@
 import math
 
 import torch
+import torch.distributed as dist
 from torch import nn
 from torch.nn import functional as F
 
@@ -154,6 +155,8 @@ class MoE(nn.Module):
         self.top_k = cfg.num_experts_per_tok
         self.normalize = cfg.norm_topk_prob
         self.scaling = cfg.routed_scaling_factor
+        self.physical_to_logical = None
+        self.replicas = None
 
     def route(self, x):
         scores = F.linear(x.float(), self.gate.weight.float()).softmax(-1)
@@ -164,14 +167,31 @@ class MoE(nn.Module):
             weights = weights * self.scaling
         return weights, indices
 
+    def route_physical(self, indices):
+        from nanovllm.engine.expert_placement import physical_routes
+
+        logical = indices.flatten()
+        counts = torch.bincount(logical, minlength=self.replicas.size(0))
+        world, rank = self.expert_group.size(), self.expert_group.rank()
+        all_counts = torch.empty((world, counts.numel()), dtype=counts.dtype, device=counts.device)
+        dist.all_gather_into_tensor(all_counts.flatten(), counts, group=self.expert_group)
+        offsets = all_counts[:rank].sum(0)
+        return physical_routes(indices, self.replicas, offsets)
+
     def forward(self, x):
         weights, indices = self.route(x)
         if hasattr(self, 'grouped'):
             if self.expert_group is not None:
                 from nanovllm.layers.expert_parallel import expert_parallel_forward
 
-                routed = expert_parallel_forward(x, weights, indices, self.grouped,
-                                                 self.num_local_experts, self.expert_group)
+                if self.physical_to_logical is not None:
+                    indices = self.route_physical(indices)
+                    routed = expert_parallel_forward(x, weights, indices, self.grouped,
+                                                     len(self.grouped.up),
+                                                     self.expert_group)
+                else:
+                    routed = expert_parallel_forward(x, weights, indices, self.grouped,
+                                                     self.num_local_experts, self.expert_group)
             else:
                 routed = self.grouped(x, weights, indices)
             return routed + self.shared_experts(x)
