@@ -12,5 +12,10 @@
     "doc/results/raw/6.5/a100-6.5-server-records.tar.gz": "e23d4cafe6a9f9645443624cd02380ff2a213463fb90f1705c89976639140774",
     "doc/results/raw/6.5/a100-6.5-tools.tar.gz": "a2ec7e590233b13851878a708c23320ff7e1f08633534c18444cdcc2356f163f"
   },
-  "server_archives": {}
+  "server_archives": {},
+  "followup": {
+    "validation_snapshot": "c7b3948b48539aa783eed8a609056d98511be499",
+    "archive_sha256": "445ada8cc1cd4c879590a21a90fb91a3268fd6831976e54b45b345d04027da5a",
+    "tokenizer_sha256": "c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b"
+  }
 }
