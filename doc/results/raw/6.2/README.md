@@ -13,3 +13,7 @@
 - `results/epd-concurrent.log`
 
 补测原始包 `a100-6.2-http-20261210.tar.gz` 来自 `115.190.179.234`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/6.2/MANIFEST.json)。
+
+补测原始包 `a100-6.2-cross-host-20261210.tar.gz` 来自 `115.190.179.234+115.190.183.164`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/6.2/MANIFEST.json)。
+
+补测原始包 `a100-6.2-cross-host-20261210.tar.gz` 来自 `115.190.179.234+115.190.183.164`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/6.2/MANIFEST.json)。
