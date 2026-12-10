@@ -1,0 +1,11 @@
+{
+  "validation_snapshot": "122c2d0cd1fd00db3c87f6812ff5c4ea824e29fb",
+  "learning_snapshot": "a0f23953ef82c2310d9e903e17479d9127dc5e09",
+  "files": {
+    "doc/results/ch5-a100/5.7/v41-preflight.json": "250a91b089a3ef5951e8b098d8fd3ad7b3609ed82e4432fc8bb0e7f492a174ce",
+    "doc/results/raw/5.7/README.md": "7e88530461ec62bac8bb5a2225f9e83a1a240f91939c2e09d2998f2201fe3650",
+    "doc/results/raw/5.7/SHA256SUMS": "19c69b914dfef9758c7f86997cbf8963d0d3ee2a83a9705dcee31522f5e91672",
+    "doc/results/raw/5.7/a100-5.7-server-records.tar.gz": "7e2a54b99ee669d61c6cb8e9ce6a316f68a2c95f8e03303f431732efe3b31116"
+  },
+  "server_archives": {}
+}
