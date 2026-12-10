@@ -31,3 +31,5 @@
 - `read-ahead/0-split.json`
 - `read-ahead/0-normal.json`
 - `read-ahead/1-split.json`
+
+补测原始包 `a100-5.6-shape-20261210.tar.gz` 来自 `115.190.217.184`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.6/MANIFEST.json)。
