@@ -1,0 +1,11 @@
+{
+  "validation_snapshot": "955f133c176fd7d62586ed0b1e2fb994970a5f87",
+  "learning_snapshot": "a0489cf1bcbf9b5a409df26799ee1ee47c5fa95d",
+  "files": {
+    "doc/results/ch6-a100/6.4/vision-service.json": "d6985b312fddef69c6c290920c71e2bc8fcbddbbaa58893613e6675de9b7c07c",
+    "doc/results/raw/6.4/README.md": "f1aea369a9950e48c8c64f9cfb3b1f7b6826301c3a82cb7e7b73b248543a7f8d",
+    "doc/results/raw/6.4/SHA256SUMS": "be6de09501e6942b6e203c49f08efd819502cad22837c785cc72b9cc5ad9fed6",
+    "doc/results/raw/6.4/a100-6.4-server-records.tar.gz": "31533a9352d8f5572c9d2ecacd8d4a10ffa875202251b8e544c64ab16284c923"
+  },
+  "server_archives": {}
+}
