@@ -27,8 +27,8 @@
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-5.json": "0a10ba383c07b24fc1c153f3447e59c3e2c66bb6fa18de87a3967713f68a3b09",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-6.json": "f1690c56d009da593848ce74bde2be8172b9ad802f2764401ff729376b0c8710",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-7.json": "a41dc848f264becf73a9b49f4ce813e65652d410c72048fd15be374df38df7da",
-    "doc/results/raw/5.4/README.md": "f3f9a17d4f1224f2a40f4ba22b8a55d9a1d12f52acdfb3fb9e757f4baffdd097",
-    "doc/results/raw/5.4/SHA256SUMS": "8c9a941f6bd6f1893ccee8fb325a60a8208d471f89eb3fcb7d50d6a195474236",
+    "doc/results/raw/5.4/README.md": "d5896d094722ec9357c41d4df78fc1e2cde5b69ba43e7fc5be24001da4663e28",
+    "doc/results/raw/5.4/SHA256SUMS": "98585118d26103b79fe545415908dcc436b1558ffe6c5165f9c0e8b76550d959",
     "doc/results/raw/5.4/a100-5.4-cycles.tar.gz": "8f940e59ac6e121affb601e97b01b48c4066301f92bf15796623cb58082e4524",
     "doc/results/raw/5.4/a100-5.4-followup.tar.gz": "bcc7931fe9fc975fef90a9f56dd329eea8e301a73ba465b9eb42ff2f7c8be1cb",
     "doc/results/raw/5.4/a100-5.4-server-records.tar.gz": "7a95f814fd5722579221a4ee37c5627ead7fe9a4b387a989b66e313ce9465e01",
@@ -36,7 +36,7 @@
     "doc/results/raw/5.4/a100-5.4-online-ep8-20261210.tar.gz": "e4daf799b34be870cd63f7350c01ddbcb519d6ce58e79cfdd267893122930212",
     "doc/results/raw/5.4/a100-5.4-synthetic-hotspot-ep8-20261210.tar.gz": "dd801d8a7929de268b7c95914a672d30dcdf659d02a94788f96edae75b22c6ec",
     "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-shift-20261210.tar.gz": "d77bf4b663b0b923cc50546e224d1f84ef55eebb5d30d8d170b14dfca904b1ac",
-    "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-recovery-20261210.tar.gz": "a63ce92130d98aab69a03695942f259fa6b8cbf24022932465c79006f8f00603"
+    "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-recovery-20261210.tar.gz": "8cbab795899119056169f1d960440e841abf27b812dcd384faf09bd5c900690d"
   },
   "server_archives": {
     "doc/results/raw/5.4/a100-5.4-online-ep4-20261210.tar.gz": {
@@ -381,14 +381,14 @@
       }
     },
     "doc/results/raw/5.4/a100-5.4-dynamic-hotspot-recovery-20261210.tar.gz": {
-      "sha256": "a63ce92130d98aab69a03695942f259fa6b8cbf24022932465c79006f8f00603",
+      "sha256": "8cbab795899119056169f1d960440e841abf27b812dcd384faf09bd5c900690d",
       "host": "115.190.179.234",
       "files": {
         "source.tar.gz": "c61cb8e48393a91b9607b35b2f851f8f66d9e4b6f830991d247269b23f7cafbf",
         "eplb_hotspot_shift.py": "6a19a0ad683b17453827dc29c56c5a6ea6a0a7dd98f111d1ea77c29fcc53d6b8",
         "dynamic-hotspot-README.md": "51b9e48e19256f862a8988036d34cabcc6bd5044211f86e65b9402c8aca8db85",
         "results-dynamic-hotspot-summary.json": "446077e827d711a5bd11a2bcdd96d1b8200132e5ae4e7e0d1108f31adeb72dd3",
-        "SHA256SUMS-dynamic-hotspot.txt": "39a5506a81bc702881d4f0442ae329d1117e5e3e6eef87d67a4109d0caad5311",
+        "SHA256SUMS-dynamic-hotspot.txt": "3dfa154194b57923f80b4b7085bb1035fb0caac621ec07ca231aeac994b428de",
         "results-shift/rank-0.json": "fae83ee33a125fcfd00475456bd5a3d281fd5a300276fe708e7f064d2c354eda",
         "results-shift/rank-7.json": "7049d655bea465c1d7fc69472c29f17133c24aeaee9ce101b2bdb1476eb3081e",
         "results-shift/rank-6.json": "2dd0be02c470b09a05cbca695a4dda9674b711e5d6a7fd23d044e25a5d034785",
@@ -411,6 +411,7 @@
         "results-shift-slow-ep4/rank-0.json": "4437e108b8198fed2458fd7eec53e3721b62b42bc951fae6ac520740782651a1",
         "results-shift-slow-ep4/hardware.csv": "8b242ba918e2edd4741e62dce784bd6962170ab29ee1895cb3fee05275e1551e",
         "results-shift-slow-ep4/rank-1.json": "86b31f8d43300b731a97857f2443bf973f564943f399aa597e006d44fe87e332",
+        "results-shift-slow-ep4/regression.log": "b52c8624e678b901a09ca4339a20b0d6a68e5ec2730b86375fc62a0ae359059a",
         "results-shift-slow-ep4/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
         "results-shift-slow-ep4/run.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "results-shift-slow-ep4/rank-2.json": "167de243812bb0a6dcdd1064f01fa6f186c3e6c27bdae36ef2b2a68394817bff",
