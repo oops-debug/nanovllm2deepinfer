@@ -9,5 +9,10 @@
     "doc/results/raw/6.3/a100-6.3-followup.tar.gz": "d1061799fbd69a9d6b28af25a83251e1c973253b7e28a1c985448c5c134d249e",
     "doc/results/raw/6.3/a100-6.3-server-records.tar.gz": "795f1aceb70791b79dd0f95187059f7b8d93a987ebc51c68c5666fe0574a8c62"
   },
-  "server_archives": {}
+  "server_archives": {},
+  "batched_followup": {
+    "archive": "a100-6.3-batched-routing.tar.gz",
+    "sha256": "3591341dd66bdb091aa90038235e284ef0d7cd1f08cbed7e4dd8c9d326f24358",
+    "source": "/local/liujiale/ch51-a100/results"
+  }
 }
