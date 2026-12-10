@@ -1,0 +1,13 @@
+{
+  "validation_snapshot": "86da3ecd64c3fa790256ebfd0c8f0a382ddde3b1",
+  "learning_snapshot": "07c596089ca3f235fd29db659902ea0750444cf7",
+  "files": {
+    "doc/results/ch6-a100/6.2/epd-concurrent.json": "f073f617b2a2cd1093b25c5105d73c2f2b76f9938915c6820a0550642b46c1b5",
+    "doc/results/ch6-a100/6.2/epd-service.json": "7727ee45bb014906c67786804f19e696ac10de25262fecf611366cf9050c55d2",
+    "doc/results/raw/6.2/README.md": "2e6212aefe811959b20524b589679c07b650ec5fcb0d3126e17f5ad64e29e3c2",
+    "doc/results/raw/6.2/SHA256SUMS": "79e9e23def31356f9a4e6f028849a7ec6a6eb62f76101b2612e413936df7bf0f",
+    "doc/results/raw/6.2/a100-6.2-followup.tar.gz": "875ed3f15fb643b84fc6885560d24a53ace83d163760a868f5396858fb47d3e4",
+    "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225"
+  },
+  "server_archives": {}
+}
