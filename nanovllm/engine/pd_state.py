@@ -28,7 +28,7 @@ def load_state(cache, page_ids, state):
             cache[:, layer, page, :part.size(1)].copy_(part)
 
 
-def prefill_request(engine, prompt, sampling, cached_prefix=None):
+def prefill_request(engine, prompt, sampling, cached_prefix=None, *, prefix_transfer=None):
     runner = engine.model_runner
     if not 0 < len(prompt) < min(runner.config.max_model_len, runner.config.max_num_batched_tokens + 1):
         raise ValueError('prompt does not fit in one prefill')
@@ -42,10 +42,16 @@ def prefill_request(engine, prompt, sampling, cached_prefix=None):
             length = cached_prefix.size(2)
             if length <= 0 or length >= len(prompt) or length % manager.block_size:
                 raise ValueError('cached prefix must contain only complete pages and leave a suffix')
-            load_state(runner.kv_cache, seq.block_table[:length // manager.block_size], cached_prefix)
+            pages = seq.block_table[:length // manager.block_size]
+            if prefix_transfer is None:
+                load_state(runner.kv_cache, pages, cached_prefix)
             seq.num_cached_tokens = length
         seq.num_scheduled_tokens = len(prompt) - seq.num_cached_tokens
-        first, = runner.run([seq], True)
+        if cached_prefix is not None and prefix_transfer is not None:
+            with prefix_transfer(runner, pages, cached_prefix):
+                first, = runner.run([seq], True)
+        else:
+            first, = runner.run([seq], True)
         state = select_state_slice(runner.kv_cache, seq.block_table, len(prompt)).cpu()
         return first, state
     finally:
