@@ -1,0 +1,11 @@
+{
+  "validation_snapshot": "bdb5ff538284cc91e2625f38d5dba234403336b6",
+  "learning_snapshot": "39531f9b0cd1c16458611916dedcbf94f092a3bb",
+  "files": {
+    "doc/results/ch6-a100/6.1/kv-tiers.json": "a561cc612c2cef1881b9f42629659f1ed6c1bd4e2aa67e873ab907cb20a96c22",
+    "doc/results/raw/6.1/README.md": "6b729c105ee9d0d0678f7f970d1c15af4d55ff25c578ddb311c1817834cebf38",
+    "doc/results/raw/6.1/SHA256SUMS": "671a1881c29213cc798bb83cc16179e7d89db1c8f454805b7adb2ebfff0cb8fb",
+    "doc/results/raw/6.1/a100-6.1-server-records.tar.gz": "af9a71c85cb591004e3426870d6956902d54059c2c9aeacfae435c10253a473e"
+  },
+  "server_archives": {}
+}
