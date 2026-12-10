@@ -1,0 +1,13 @@
+{
+  "validation_snapshot": "e02c75b038b868e940997544c9c5d905002d477b",
+  "learning_snapshot": "aea392aeac419ac75c138d3135c14baacac7224e",
+  "files": {
+    "doc/results/ch6-a100/6.3/dp-balance-live.json": "e0257473c854206bf5923062c2bd9b8d960fed61c5a6e5c055c41d2fae2dcaa6",
+    "doc/results/ch6-a100/6.3/dp-balance.json": "de1bb08cb316f7394190200bf5bf4b448d7df3b0bf657f5da21375178a173176",
+    "doc/results/raw/6.3/README.md": "b94d3b17655b9048807ff03c357c70cb0274b9a9f47be2e6d67fb950dfad2c87",
+    "doc/results/raw/6.3/SHA256SUMS": "67d771a6d7dd73ad291f3a3f9ec793fc965eeb2dc5c6062779589bdb059078e7",
+    "doc/results/raw/6.3/a100-6.3-followup.tar.gz": "d1061799fbd69a9d6b28af25a83251e1c973253b7e28a1c985448c5c134d249e",
+    "doc/results/raw/6.3/a100-6.3-server-records.tar.gz": "795f1aceb70791b79dd0f95187059f7b8d93a987ebc51c68c5666fe0574a8c62"
+  },
+  "server_archives": {}
+}
