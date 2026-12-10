@@ -1,0 +1,19 @@
+{
+  "validation_snapshot": "644ccb0fe1a705f0696bd407ab7edc2e4b8abea7",
+  "learning_snapshot": "c5b5343c02957799a7d1ecb170524b3876029d57",
+  "files": {
+    "doc/results/ch5-a100/5.3/rank-0.json": "2708a59aab6df90ea652d5a1841a8ae4e27e0cc0949ff47a68dc23c087acc309",
+    "doc/results/ch5-a100/5.3/rank-1.json": "81ea576906902076ee85de0ad74218f0df2cbf1a3e48e65e2e4d648b4ccb4e39",
+    "doc/results/ch5-a100/5.3/rank-2.json": "faef2310293135c885a3b72dc8433697ea176125041461ef6c4a0a2fdfffa918",
+    "doc/results/ch5-a100/5.3/rank-3.json": "fbf99cce10049cc1c5a0baba40277a4d74b091f1a2461425a3108b2764c45a34",
+    "doc/results/ch5-a100/5.3/rank-4.json": "64e545d695d0f1f2b86f93e00785587b66a5976a78abc74fc0f6834974b78816",
+    "doc/results/ch5-a100/5.3/rank-5.json": "ecd2eaf6cd53f783cf03b874c334e8e19f55228ddc7f7126c3dea903bc0ed5ff",
+    "doc/results/ch5-a100/5.3/rank-6.json": "74a2e937a1b23bca183ccaa7aad0a6e368b23cce1d91da414136b691d50d1735",
+    "doc/results/ch5-a100/5.3/rank-7.json": "e54cfb3ad974c270e797f135c4170ee80d512da7716d60e7b720d2dabb0b3509",
+    "doc/results/ch5-a100/5.3/regression-a100.txt": "7e5b483cf4849597a72da32f81cbe2eba881d21c906a213cc1748d49918e9e43",
+    "doc/results/raw/5.3/README.md": "ef3a004e41b575faa394e617c6c983c637ae93a8904e1e25b6b4ce88b540ab1b",
+    "doc/results/raw/5.3/SHA256SUMS": "23f35aa28f58946bda289f27c93d9a02150bc0890908e2ebf65df05ab6e979d7",
+    "doc/results/raw/5.3/a100-5.3-server-records.tar.gz": "26064d383b98643e3c9a6a53c420018b72c131cd168a73e855c34bab704d7336"
+  },
+  "server_archives": {}
+}
