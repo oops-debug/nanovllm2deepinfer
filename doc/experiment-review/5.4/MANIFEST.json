@@ -27,13 +27,14 @@
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-5.json": "0a10ba383c07b24fc1c153f3447e59c3e2c66bb6fa18de87a3967713f68a3b09",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-6.json": "f1690c56d009da593848ce74bde2be8172b9ad802f2764401ff729376b0c8710",
     "doc/results/ch5-a100/5.4/eplb-shuffle/rank-7.json": "a41dc848f264becf73a9b49f4ce813e65652d410c72048fd15be374df38df7da",
-    "doc/results/raw/5.4/README.md": "03708b7d256c708b028281ab7c11817c715f2e24f5ca781955eac04ee615bf16",
-    "doc/results/raw/5.4/SHA256SUMS": "e85b6333c0bb4714c0e45c5bb96b2ba6a275fdc9b05c0be24f56e15169751f4c",
+    "doc/results/raw/5.4/README.md": "ae5091ef4290612d9c12ca626416d2ed430586db4d9ee336565842ad2e8dd6c9",
+    "doc/results/raw/5.4/SHA256SUMS": "338bbea738fd77defea269fa71a8787e4e19b148f1ad22c28aff41fa3192e728",
     "doc/results/raw/5.4/a100-5.4-cycles.tar.gz": "8f940e59ac6e121affb601e97b01b48c4066301f92bf15796623cb58082e4524",
     "doc/results/raw/5.4/a100-5.4-followup.tar.gz": "bcc7931fe9fc975fef90a9f56dd329eea8e301a73ba465b9eb42ff2f7c8be1cb",
     "doc/results/raw/5.4/a100-5.4-server-records.tar.gz": "7a95f814fd5722579221a4ee37c5627ead7fe9a4b387a989b66e313ce9465e01",
     "doc/results/raw/5.4/a100-5.4-online-ep4-20261210.tar.gz": "bbd317bd1973b0bd5dab789fd34b829b418f102eef4105dfd012a92323e627b0",
-    "doc/results/raw/5.4/a100-5.4-online-ep8-20261210.tar.gz": "e4daf799b34be870cd63f7350c01ddbcb519d6ce58e79cfdd267893122930212"
+    "doc/results/raw/5.4/a100-5.4-online-ep8-20261210.tar.gz": "e4daf799b34be870cd63f7350c01ddbcb519d6ce58e79cfdd267893122930212",
+    "doc/results/raw/5.4/a100-5.4-synthetic-hotspot-ep8-20261210.tar.gz": "dd801d8a7929de268b7c95914a672d30dcdf659d02a94788f96edae75b22c6ec"
   },
   "server_archives": {
     "doc/results/raw/5.4/a100-5.4-online-ep4-20261210.tar.gz": {
@@ -324,6 +325,32 @@
         "src/reference/DeepInfer/deepinfer/model_executor/eplb/policy.py": "52241603827a1a1d19a395d48f5d618a7336fd1ceee631127e6782c644f736dc",
         "reproduce.sh": "ffc4a94ac4e90cdaf63939c59bfd7ff29d2b3d548293cbaab6b39cbccb60e9fa",
         "summarize-ep8.py": "cf9aeb075e8c90885121881fd0df3043c9068187db96e03def8c0ba84776dbd0"
+      }
+    },
+    "doc/results/raw/5.4/a100-5.4-synthetic-hotspot-ep8-20261210.tar.gz": {
+      "sha256": "dd801d8a7929de268b7c95914a672d30dcdf659d02a94788f96edae75b22c6ec",
+      "host": "115.190.179.234",
+      "files": {
+        "run.sh": "c728ce1e5cd44185b19889b0ea6046f058dc6f8602ab86b8ce10539af6ca2dcc",
+        "run-retry.sh": "c0d47fc081525d05bace47594a3af02c17c1b5006104f98764ebd13c0395a10c",
+        "launch.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "launch-retry.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source.tar.gz": "c61cb8e48393a91b9607b35b2f851f8f66d9e4b6f830991d247269b23f7cafbf",
+        "results-retry/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results-retry/hardware.csv": "6146dec9e14a74c9ad3a66dc2c8f92eec1f742f97934bbcb762c3087ccf6426b",
+        "results-retry/regression.log": "4010aaad72a7801727ffd6945d2d607d19ec109214388fd24743f9b86329c872",
+        "results-retry/online/rank-0.json": "63aa1e437fdb2d6b8c4f8fd350e93179b3f9025d6e2803e7718362da0f38e6e3",
+        "results-retry/online/rank-7.json": "b5dacf8907715a8467ce4d251db163e558fff0c6d21a501c4271b3f80f08064f",
+        "results-retry/online/rank-6.json": "5cbff4253c1645969a740cf4d1ff7b8dc3d3a251a2b60ee78720f5f504cf0cee",
+        "results-retry/online/rank-1.json": "5251abaaaea978d741180de00de9a4026d434ebdee8e1bc652fb4049bbaa8833",
+        "results-retry/online/rank-5.json": "f334ed0531670df99521b82c6e297e33e37394d92627a8961a3e1f550478ddab",
+        "results-retry/online/rank-4.json": "91b8cdda34e1c6fedc86b8179b5829fc42ceb35da433d0a4534d5f595eded8dc",
+        "results-retry/online/rank-2.json": "f87e707a538da8b55553f4a6646a4028b08ff948d5d51c373cc2dbc0050f89f4",
+        "results-retry/online/rank-3.json": "3f7f2efe915a23fda8a73c3ff16267acb6bbac6d77727c1d3ef4931fc1722827",
+        "results-retry/online.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "results-retry/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results-retry/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results-retry/summary.json": "6ea9b325c8e991b50ab62f5935765bce0214d428e99a43c474d06dd64ea82eca"
       }
     }
   }
