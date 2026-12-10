@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 6.1 | host + 磁盘 KV 分层、前缀匹配、异步 fetch | 单卡 `kv_tiers` | host 12.77 ms / 盘 35.01 ms；RMSE 2.43% | 本地版覆盖；逐层 swap-in 未做 |
 
-A100 可做异步逐层传输的重叠验收。3FS/GDR 需要配套存储及 RDMA 拓扑，单换 GPU 无法覆盖。
+A100 逐层回传补测已记录。提前一层提交时 CUDA 事件区间交集为 6.10–6.23 ms，串行与提前一层的墙钟中位数为 398.77 / 393.08 ms，首 token 和 KV 一致。3FS/GDR 需要配套存储及 RDMA 拓扑，单换 GPU 无法覆盖。
 
 `results.tar.gz` 保存该节已入库的逐项数据与历史服务器原始包。附加服务器包在同一目录列出。`MANIFEST.json` 记录每个归档成员的 SHA-256 与来源快照。
 
@@ -14,3 +14,5 @@ A100 可做异步逐层传输的重叠验收。3FS/GDR 需要配套存储及 RDM
 sha256sum -c SHA256SUMS
 tar -xzf results.tar.gz
 ```
+
+补测包 `a100-6.1-layer-overlap.tar.gz` 包含初测版本、复跑命令、所有重复的事件区间、日志和 KV 回归输出。

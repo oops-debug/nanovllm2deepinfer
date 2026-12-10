@@ -7,5 +7,10 @@
     "doc/results/raw/6.1/SHA256SUMS": "671a1881c29213cc798bb83cc16179e7d89db1c8f454805b7adb2ebfff0cb8fb",
     "doc/results/raw/6.1/a100-6.1-server-records.tar.gz": "af9a71c85cb591004e3426870d6956902d54059c2c9aeacfae435c10253a473e"
   },
-  "server_archives": {}
+  "server_archives": {},
+  "followup": {
+    "server_path": "/local/liujiale/ch61-overlap/followup.tar.gz",
+    "sha256": "e20f58e677b1855ebf44cc0918fcbf565294af1214b0337022810a76d7d158ee",
+    "archive": "a100-6.1-layer-overlap.tar.gz"
+  }
 }
