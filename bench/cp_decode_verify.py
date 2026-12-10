@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from time import perf_counter
 from types import SimpleNamespace
 
 import torch
@@ -61,6 +62,8 @@ def cp_prefill_and_decode(model, ids, order, reverse, rank, kv_cache, steps=16):
         layer.self_attn.use_latent = True
 
     table = torch.arange(kv_cache.size(1), dtype=torch.int32, device=ids.device)[None]
+    torch.cuda.synchronize()
+    decode_start = perf_counter()
     try:
         for step in range(steps - 1):
             pos = len(ids) + step
@@ -75,7 +78,8 @@ def cp_prefill_and_decode(model, ids, order, reverse, rank, kv_cache, steps=16):
             generated.append(next_tok.item())
     finally:
         reset_context()
-    return generated
+    torch.cuda.synchronize()
+    return generated, perf_counter() - decode_start
 
 
 @torch.inference_mode()
@@ -124,10 +128,11 @@ def main():
         else:
             order = mirror_order(args.length, size, device)
             reverse = order.flatten().argsort()
-        tokens = cp_prefill_and_decode(model, ids, order, reverse, rank, kv_cache, steps=args.steps)
+        tokens, decode_s = cp_prefill_and_decode(model, ids, order, reverse, rank, kv_cache, steps=args.steps)
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / f'cp{size}-rank-{rank}.json').write_text(
-            json.dumps(dict(rank=rank, size=size, length=args.length, prompt=args.prompt, tokens=tokens)) + '\n'
+            json.dumps(dict(rank=rank, size=size, length=args.length, prompt=args.prompt,
+                            tokens=tokens, decode_s=decode_s)) + '\n'
         )
     finally:
         dist.destroy_process_group()
