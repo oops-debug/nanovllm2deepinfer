@@ -33,3 +33,5 @@
 - `read-ahead/1-split.json`
 
 补测原始包 `a100-5.6-shape-20261210.tar.gz` 来自 `115.190.217.184`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.6/MANIFEST.json)。
+
+补测原始包 `a100-5.6-overlap-20261210.tar.gz` 来自 `115.190.179.234`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.6/MANIFEST.json)。
