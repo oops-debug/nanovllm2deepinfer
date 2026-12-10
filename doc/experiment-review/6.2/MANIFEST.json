@@ -4,13 +4,14 @@
   "files": {
     "doc/results/ch6-a100/6.2/epd-concurrent.json": "f073f617b2a2cd1093b25c5105d73c2f2b76f9938915c6820a0550642b46c1b5",
     "doc/results/ch6-a100/6.2/epd-service.json": "7727ee45bb014906c67786804f19e696ac10de25262fecf611366cf9050c55d2",
-    "doc/results/raw/6.2/README.md": "3bdde1247e11b68d96854e3221a60b966c479c1b9a4edc80c7dd89e4dd382fc2",
-    "doc/results/raw/6.2/SHA256SUMS": "46401a05de71e9734772e899a3160dd10c9f13b88077b0be1f68bf68343da34f",
+    "doc/results/raw/6.2/README.md": "2e4b74882653df0f97214124cb17be6bcb5aa813af03bb3ebef23c8db09cc15a",
+    "doc/results/raw/6.2/SHA256SUMS": "8d507f2d84d80f4a259335cef90205c29cc5061817d0a10b7d58f5eab851df74",
     "doc/results/raw/6.2/a100-6.2-followup.tar.gz": "875ed3f15fb643b84fc6885560d24a53ace83d163760a868f5396858fb47d3e4",
     "doc/results/raw/6.2/a100-6.2-server-records.tar.gz": "fd48e456b8a879ed00dfd8a20a4ec93cb31393b2f72d65c6cda785777412f225",
     "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": "c602d3ccf5ea0a63b9e2c9700fc2a76c233ba8028243f54b5b5d7facba1a0463",
     "doc/results/raw/6.2/a100-6.2-cross-host-20261210.tar.gz": "c833cc7c41d25c476e67399a21bd33fe3a2f76d733b3fddc6b60aae0fb28ca0a",
-    "doc/results/raw/6.2/a100-6.2-burst-20261210.tar.gz": "60390b804482c38f384cc9afa460013dd8acb370f138b5fa1f49bdfd6fd94fa3"
+    "doc/results/raw/6.2/a100-6.2-burst-20261210.tar.gz": "60390b804482c38f384cc9afa460013dd8acb370f138b5fa1f49bdfd6fd94fa3",
+    "doc/results/raw/6.2/a100-6.2-decode-isolation-20261211.tar.gz": "747b9a0fe7a8434ba6fdf5ef96603f97fc74147f194d240cc7cb87b37487970d"
   },
   "server_archives": {
     "doc/results/raw/6.2/a100-6.2-http-20261210.tar.gz": {
@@ -66,6 +67,33 @@
         "results/start.txt": "cf0eb96d382f8026620ae743deac2de2c86c2253801c1b594479fa0ff9955a42",
         "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
         "results/source-SHA256SUMS": "52ee4647ade549ec80fc1d278f87899389a7787b9338b4c95b586e3d4fa24a72"
+      }
+    },
+    "doc/results/raw/6.2/a100-6.2-decode-isolation-20261211.tar.gz": {
+      "sha256": "747b9a0fe7a8434ba6fdf5ef96603f97fc74147f194d240cc7cb87b37487970d",
+      "host": "115.190.179.234",
+      "files": {
+        "epd_decode_isolation.py": "3e86eef761b2001ff97b318fa99c9d2381f7e89f0b2f7fd6808d6c7c932b717b",
+        "run.sh": "5e106b1e29f945f0aa73af58987543104d486c64c56afbb05947a36cf8722a26",
+        "first-attempt/hardware.csv": "b572918e64d70c1139518fceb88dded9ef8db8b621bb3d965306047866ebfcb0",
+        "first-attempt/hostname.txt": "b9806936518bfbf198981bc48e33bef70f30a3bba7282a23cdbc260d384709fa",
+        "first-attempt/input-SHA256SUMS": "da690c67c377b09a1ef200d29a8ceb43342d92888bce33e97297e3de390b4641",
+        "first-attempt/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "first-attempt/run.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "first-attempt/run.log": "9a62f5e3125a49e417533064ae3d26611faed77776cedaa86e9ee8e00c9e90cd",
+        "first-attempt/start.txt": "40c6da0f4a530497e1259615efa6793ae73f324f56620c7b91e08b4a95957fb0",
+        "first-attempt/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results/hardware.csv": "b572918e64d70c1139518fceb88dded9ef8db8b621bb3d965306047866ebfcb0",
+        "results/hostname.txt": "b9806936518bfbf198981bc48e33bef70f30a3bba7282a23cdbc260d384709fa",
+        "results/input-SHA256SUMS": "da690c67c377b09a1ef200d29a8ceb43342d92888bce33e97297e3de390b4641",
+        "results/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results/run.log": "35b432e7a3da181fb5150c926441c70f861be9dbd017f0b9482f86c7eb6a38b1",
+        "results/start.txt": "d35812f241f89f7aecfb61e127a0bb456dab12bdb1a3bd49772d167368d79e1f",
+        "results/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "first-attempt/epd_decode_isolation.py": "429e2ef381772074e23d00a9fdbda30d10181a51a8dfcff2dc82481549d2b6b3",
+        "results/isolation.json": "737e674c5024e3f757559c88c6e8903c7c22e207fe9aefd76a3b827e0cb7dd19",
+        "SHA256SUMS": "6390e61743f1a4401c37a60db75948d97a49e53f58f6cdf2f022d3904fe32795"
       }
     }
   },
