@@ -10,7 +10,89 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 
-def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, cancel_signal, gpu=None, port=None):
+def decode_batch(engine, inbox, outbox, cancel, transport, decode_progress, cancel_signal, sampling, capacity):
+    import torch
+    from nanovllm.engine.pd_state import try_admit_completion
+
+    active = {}
+    pending = None
+    closing = False
+    scheduled_batches = []
+    started = None
+
+    def emit(request, tokens):
+        offset = request['emitted']
+        if len(tokens) > offset:
+            outbox.put(dict(event='tokens', id=request['id'], offset=offset, tokens=list(tokens[offset:]),
+                            at=perf_counter()))
+            request['emitted'] = len(tokens)
+
+    while active or not closing:
+        while not closing and len(active) < capacity:
+            if pending is None:
+                try:
+                    pending = inbox.get_nowait() if active else inbox.get()
+                except Empty:
+                    break
+            if pending is None:
+                closing = True
+                break
+            request = pending
+            packet_path = Path(transport) / f'{request["id"]}.pt'
+            if cancel.get(request['id']):
+                request['status'] = 'cancelled'
+            if request.get('status'):
+                packet_path.unlink(missing_ok=True)
+                outbox.put(request)
+                pending = None
+                continue
+            start = perf_counter()
+            packet = torch.load(packet_path, weights_only=True)
+            seq_id = try_admit_completion(engine, request['tokens'], sampling, **packet)
+            if seq_id is None:
+                if not active:
+                    raise RuntimeError('cannot admit request into empty decode engine')
+                break
+            if started is None:
+                started = start
+            packet_path.unlink()
+            request['emitted'] = 0
+            emit(request, [packet['first']])
+            active[seq_id] = (request, start)
+            pending = None
+        if not active:
+            continue
+        for seq_id, (request, _) in active.items():
+            if cancel.get(request['id']):
+                engine.abort_request([seq_id])
+        outputs, scheduled = engine.step()
+        assert scheduled <= 0
+        if scheduled:
+            scheduled_batches.append(-scheduled)
+        for seq in engine.scheduler.running:
+            request, _ = active[seq.seq_id]
+            emit(request, seq.completion_token_ids)
+            if request.get('cancel_during_decode') and request['emitted'] == 3 and not decode_progress.is_set():
+                decode_progress.set()
+                if not cancel_signal.wait(10):
+                    raise TimeoutError('frontend did not acknowledge decode progress')
+        for output in outputs:
+            request, start = active.pop(output.seq_id)
+            emit(request, output.token_ids)
+            reason = output.finish_reason
+            status = {'abort': 'cancelled', 'length': 'complete'}.get(reason, 'failed')
+            request.update(status=status, output=list(output.token_ids), finish_reason=reason)
+            request['stage_ms']['decode'] = (perf_counter() - start) * 1000
+            outbox.put(request)
+        engine.step_records.clear()
+        engine.request_records.clear()
+    assert engine.is_finished() and not engine.scheduler.block_manager.used_block_ids
+    outbox.put(dict(event='decode-summary', batch_sizes=scheduled_batches, seconds=0. if started is None else perf_counter() - started,
+                    kv_pages_after=0))
+    outbox.put(None)
+
+
+def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, cancel_signal, gpu=None, port=None, decode_capacity=None):
     if gpu is not None:
         os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu)
         os.environ['NANOVLLM_RENDEZVOUS'] = f'tcp://127.0.0.1:{port}'
@@ -25,6 +107,9 @@ def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, canc
         engine = LLM(model, enforce_eager=True, max_model_len=1024, max_num_batched_tokens=2048,
                      max_num_seqs=8, gpu_memory_utilization=.53, stop_preempted_request=True)
     sampling = SamplingParams(temperature=0., max_tokens=12, ignore_eos=True)
+    if stage == 'decode' and decode_capacity is not None:
+        decode_batch(engine, inbox, outbox, cancel, transport, decode_progress, cancel_signal, sampling, decode_capacity)
+        return
     while (request := inbox.get()) is not None:
         start = perf_counter()
         packet_path = Path(transport) / f'{request["id"]}.pt'
@@ -72,7 +157,7 @@ def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, canc
     outbox.put(None)
 
 
-def run(model, requests, p_gpu, d_gpu, port):
+def run(model, requests, p_gpu, d_gpu, port, *, decode_capacity=None):
     context = mp.get_context('spawn')
     with context.Manager() as manager, TemporaryDirectory() as transport:
         cancelled = manager.dict({r['id']: True for r in requests if r.get('cancel')})
@@ -84,7 +169,8 @@ def run(model, requests, p_gpu, d_gpu, port):
             raise ValueError('benchmark supports one during-decode cancellation')
         stages = [('encode', None, None), ('prefill', p_gpu, port), ('decode', d_gpu, port + 1)]
         processes = [context.Process(target=worker, args=(stage, model, queues[i], queues[i+1],
-                                                         cancelled, transport, decode_progress, cancel_signal, gpu, rendezvous))
+                                                         cancelled, transport, decode_progress, cancel_signal, gpu, rendezvous,
+                                                         decode_capacity))
                      for i, (stage, gpu, rendezvous) in enumerate(stages)]
         for process in processes:
             process.start()
@@ -93,8 +179,10 @@ def run(model, requests, p_gpu, d_gpu, port):
                 queues[0].put(request)
             queues[0].put(None)
             output = []
+            tokens = []
+            summary = None
             deadline = perf_counter() + 150
-            while len(output) < len(requests):
+            while len(output) < len(requests) or (decode_capacity is not None and summary is None):
                 if active_cancel and decode_progress.is_set() and not cancel_signal.is_set():
                     cancelled[active_cancel[0]] = True
                     cancel_signal.set()
@@ -106,12 +194,17 @@ def run(model, requests, p_gpu, d_gpu, port):
                     continue
                 if result is None:
                     raise RuntimeError('pipeline exited before completing all requests')
-                output.append(result)
+                if result.get('event') == 'tokens':
+                    tokens.append(result)
+                elif result.get('event') == 'decode-summary':
+                    summary = result
+                else:
+                    output.append(result)
             for process in processes:
                 process.join(timeout=30)
                 if process.exitcode != 0:
                     raise RuntimeError(f'pipeline worker exit code {process.exitcode}')
-            return output
+            return output if summary is None else (output, tokens, summary)
         finally:
             for process in processes:
                 if process.is_alive():
@@ -127,6 +220,7 @@ def main():
     parser.add_argument('--port', type=int, default=24820)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--concurrent', action='store_true', help='Enqueue a request burst with one live cancel')
+    parser.add_argument('--decode-capacity', type=int, choices=(1, 8), help='Collect D-side batches and token stream')
     args = parser.parse_args()
     requests = [dict(id=0, text='The story begins at dawn.'), dict(id=1, text=''),
                 dict(id=2, text='Cancelled request', cancel=True),
@@ -135,7 +229,20 @@ def main():
     if args.concurrent:
         requests.append(dict(id=5, text='Continue this sentence.', cancel_during_decode=True))
         requests.extend(dict(id=i, text=f'Tokenization request {i}. ' * (i - 3)) for i in range(6, 14))
-    rows = run(args.model, requests, args.prefill_gpu, args.decode_gpu, args.port)
+    result = run(args.model, requests, args.prefill_gpu, args.decode_gpu, args.port, decode_capacity=args.decode_capacity)
+    if args.decode_capacity is None:
+        rows = result
+    else:
+        rows, events, summary = result
+        observed = {}
+        for event in events:
+            stream = observed.setdefault(event['id'], [])
+            assert len(stream) == event['offset']
+            stream.extend(event['tokens'])
+        assert observed == {row['id']: row['output'] for row in rows if 'output' in row}
+        assert summary['kv_pages_after'] == 0
+        assert max(summary['batch_sizes']) == 1 if args.decode_capacity == 1 else max(summary['batch_sizes']) > 1
+        rows.sort(key=lambda row: row['id'])
     assert [r['status'] for r in rows[:5]] == ['complete', 'failed', 'cancelled', 'complete', 'failed']
     assert [r.get('error_stage') for r in rows if r['status'] == 'failed'] == ['encode', 'prefill']
     assert all(len(r['output']) == 12 for r in rows if r['status'] == 'complete')
@@ -147,7 +254,8 @@ def main():
         assert all(by_id[i]['status'] == 'complete' for i in range(6, 14))
         assert all(r.get('kv_pages_after', 0) == 0 for r in rows)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
+    payload = rows if args.decode_capacity is None else dict(requests=rows, events=events, decode=summary)
+    args.output.write_text(json.dumps(payload, indent=2) + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':
