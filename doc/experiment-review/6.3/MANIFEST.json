@@ -4,11 +4,12 @@
   "files": {
     "doc/results/ch6-a100/6.3/dp-balance-live.json": "e0257473c854206bf5923062c2bd9b8d960fed61c5a6e5c055c41d2fae2dcaa6",
     "doc/results/ch6-a100/6.3/dp-balance.json": "de1bb08cb316f7394190200bf5bf4b448d7df3b0bf657f5da21375178a173176",
-    "doc/results/raw/6.3/README.md": "bcbde831361f01f7a8d8513490a0d15cd238ac0d667371f5ebc9c504980e39cf",
-    "doc/results/raw/6.3/SHA256SUMS": "08c2af276e80aeec1a214cd4fdf3ea28737cc28d9b13676f8bae71c5cbb14c33",
+    "doc/results/raw/6.3/README.md": "510e46c333dd1c6783af5dc7241842951761a58b95bc375836ed45d7728d6127",
+    "doc/results/raw/6.3/SHA256SUMS": "d84832f7cbc71210b9346c8a6e7323e19e1e6515e6b8512d1ff935f1736d92ee",
     "doc/results/raw/6.3/a100-6.3-followup.tar.gz": "d1061799fbd69a9d6b28af25a83251e1c973253b7e28a1c985448c5c134d249e",
     "doc/results/raw/6.3/a100-6.3-server-records.tar.gz": "795f1aceb70791b79dd0f95187059f7b8d93a987ebc51c68c5666fe0574a8c62",
-    "doc/results/raw/6.3/a100-6.3-prefill-continuation-audit-20261210.tar.gz": "0646348cdf702c04e09842744b4056bb839a2bee406e358dbe20fe72ac951943"
+    "doc/results/raw/6.3/a100-6.3-prefill-continuation-audit-20261210.tar.gz": "0646348cdf702c04e09842744b4056bb839a2bee406e358dbe20fe72ac951943",
+    "doc/results/raw/6.3/a100-6.3-batch-isolation-20261210.tar.gz": "64cc6f38c939c4b252ee46c33fc4582428a0f4242850b2d6032f16c34d40bbd9"
   },
   "server_archives": {
     "doc/results/raw/6.3/a100-6.3-prefill-continuation-audit-20261210.tar.gz": {
@@ -27,6 +28,21 @@
         "topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
         "model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
         "src.tar.gz": "ebacc39ded69b76001f21d25982a107c8129fac84f58351d16c3356860c25745"
+      }
+    },
+    "doc/results/raw/6.3/a100-6.3-batch-isolation-20261210.tar.gz": {
+      "sha256": "64cc6f38c939c4b252ee46c33fc4582428a0f4242850b2d6032f16c34d40bbd9",
+      "host": "115.190.179.234",
+      "files": {
+        "isolation-scheduled/hardware.txt": "ce5cb7ae0e567593f066e65c9c024e1ecca70e885fc4aaea6700441ec3bf5b62",
+        "isolation-scheduled/run.log": "4a0edc372f5d1f17ddce09d6cfd10656f767b349b8d1e2f42b08064131735b69",
+        "isolation-scheduled/result.json": "2b09abebabe42d309bd3026f1b9103ea9b2aaad6089277851806a5ac14a2e481",
+        "isolation/run.log": "58fa97b8edb969d50afe4d0c678e1016019695982be2b92132391c4d6a12c30e",
+        "prefill-audit-full.json": "fde5b6730ac1d66cd037f504aadf27ded716452d26e26cbecff1735e892b9d76",
+        "src.tar.gz": "ebacc39ded69b76001f21d25982a107c8129fac84f58351d16c3356860c25745",
+        "src/bench/dp_batch_isolation.py": "b4b1b638d0a53af4835bbd4422ec2b95d87960b76b0523610a2e38e400f4bbe3",
+        "model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c"
       }
     }
   },
