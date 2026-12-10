@@ -42,3 +42,5 @@
 - `results/eplb-cycles/rank-2.json`
 - `results/eplb-cycles/rank-6.json`
 - `results/eplb-cycles.log`
+
+补测原始包 `a100-5.4-online-ep4-20261210.tar.gz` 来自 `115.190.217.184`。归档成员与 SHA-256 见 [本节清单](../../../experiment-review/5.4/MANIFEST.json)。
