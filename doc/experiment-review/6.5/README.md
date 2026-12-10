@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | 6.5 | 多协议编解码与流式解析 | `recipe_replay` + 本机 HTTP SSE | 9 组协议回放、逐字节切片、截断检测；DSML 工具调用 | 覆盖；V4.1 特殊 token 待 tokenizer |
 
-token ID 解码使用 V2-Lite tokenizer。V4.1 prompt 编码与控制 token 测试需要对应 tokenizer，可在 CPU 上补。
+token ID 解码使用 V2-Lite tokenizer。V4.1 prompt 编码和用户正文的字面控制标记测试已在服务器 CPU 验证通过。真实模型生成的工具调用仍待联测。
 
 `results.tar.gz` 保存该节已入库的逐项数据与历史服务器原始包。附加服务器包在同一目录列出。`MANIFEST.json` 记录每个归档成员的 SHA-256 与来源快照。
 
@@ -14,3 +14,5 @@ token ID 解码使用 V2-Lite tokenizer。V4.1 prompt 编码与控制 token 测�
 sha256sum -c SHA256SUMS
 tar -xzf results.tar.gz
 ```
+
+`v41-tokenizer-followup.tar.gz` 含固定 tokenizer 与两份服务器回放 JSON。
