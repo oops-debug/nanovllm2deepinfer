@@ -51,6 +51,7 @@ def main():
     parser.add_argument('--output-len', type=int, default=33)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reference', type=Path, help='Compare first-token logits to an EP=1 run')
+    parser.add_argument('--prompt-len', type=int, default=16)
     parser.add_argument('--route-steps', type=int, default=8, help='decode steps to record per MoE layer')
     args = parser.parse_args()
     engine = LLM(args.model, enforce_eager=True, mla_cache='latent', moe_backend='grouped',
@@ -59,7 +60,7 @@ def main():
                  gpu_memory_utilization=.53)
     rank = int(os.environ.get('RANK', '0')) + args.rank_offset
     rng = Random(5100 + rank)
-    prompts = [[rng.randint(0, 10000) for _ in range(16)] for _ in range(args.batch)]
+    prompts = [[rng.randint(0, 10000) for _ in range(args.prompt_len)] for _ in range(args.batch)]
     params = SamplingParams(temperature=0., max_tokens=args.output_len, ignore_eos=True)
     engine.generate(prompts[:8], SamplingParams(temperature=0., max_tokens=3, ignore_eos=True), use_tqdm=False)
     engine.step_records.clear()
@@ -78,28 +79,36 @@ def main():
     routes = {name: [step.tolist() for step in steps] for name, steps in histograms.items()}
     outputs = [row['token_ids'] for row in result]
     assert len(outputs) == args.batch and all(len(row) == args.output_len for row in outputs)
+    request_records = list(engine.request_records)
+    assert len(request_records) == args.batch
+    assert all(row.num_output_tokens == args.output_len and row.finish_reason == 'length'
+               for row in request_records)
+    assert not engine.scheduler.block_manager.used_block_ids
     measured_steps = summarize_steps(engine.step_records)
     captured = []
     hook = engine.model_runner.model.lm_head.register_forward_hook(
-        lambda module, inputs, logits: captured.append(logits.detach().float().cpu()))
+        lambda module, inputs, logits: captured.append(logits.detach().cpu()))
     try:
         engine.generate(prompts[:32], SamplingParams(temperature=0., max_tokens=1, ignore_eos=True), use_tqdm=False)
     finally:
         hook.remove()
     logits, = captured
-    report = dict(rank=rank, size=args.expert_parallel_size, duration_s=duration,
+    report = dict(rank=rank, size=args.expert_parallel_size, seed=5100 + rank,
+                  batch=args.batch, prompt_len=args.prompt_len, output_len=args.output_len,
+                  duration_s=duration,
                   blocks=engine.model_runner.kv_cache.size(2), output_tokens=args.batch * args.output_len,
                   steps=measured_steps, outputs=outputs, routes=routes)
-    if args.reference and rank == args.rank_offset:
-        reference = torch.load(args.reference, weights_only=True).log_softmax(-1)
-        candidate = logits.log_softmax(-1)
+    if args.reference and (rank == args.rank_offset or '{rank}' in str(args.reference)):
+        reference_path = Path(str(args.reference).format(rank=rank))
+        reference = torch.load(reference_path, weights_only=True).float().log_softmax(-1)
+        candidate = logits.float().log_softmax(-1)
         kl = (reference.exp() * (reference - candidate)).sum(-1).clamp_min(0)
         report['kl'] = dict(rows=kl.numel(), mean=kl.mean().item(), max=kl.max().item(),
                             greedy_matches=int((reference.argmax(-1) == candidate.argmax(-1)).sum()))
-        if kl.max().item() > .01:
-            raise ValueError(f'EP first-token KL exceeded tolerance: {kl.max().item()}')
+        if kl.max().item() > .01 or report['kl']['greedy_matches'] != kl.numel():
+            raise ValueError(f'EP first-token logits mismatch: {report["kl"]}')
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.expert_parallel_size == 1:
+    if args.expert_parallel_size == 1 or args.reference:
         torch.save(logits, args.output / f'rank-{rank}-logits.pt')
     (args.output / f'rank-{rank}.json').write_text(json.dumps(report) + '\n', encoding='utf-8')
 
