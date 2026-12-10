@@ -157,7 +157,8 @@ def worker(stage, model, inbox, outbox, cancel, transport, decode_progress, canc
     outbox.put(None)
 
 
-def run(model, requests, p_gpu, d_gpu, port, *, decode_capacity=None):
+def run(model, requests, p_gpu, d_gpu, port, *, decode_capacity=None, on_event=None,
+        cancel_requested=None):
     context = mp.get_context('spawn')
     with context.Manager() as manager, TemporaryDirectory() as transport:
         cancelled = manager.dict({r['id']: True for r in requests if r.get('cancel')})
@@ -183,7 +184,8 @@ def run(model, requests, p_gpu, d_gpu, port, *, decode_capacity=None):
             summary = None
             deadline = perf_counter() + 150
             while len(output) < len(requests) or (decode_capacity is not None and summary is None):
-                if active_cancel and decode_progress.is_set() and not cancel_signal.is_set():
+                if (active_cancel and decode_progress.is_set() and not cancel_signal.is_set()
+                        and (cancel_requested is None or cancel_requested(active_cancel[0]))):
                     cancelled[active_cancel[0]] = True
                     cancel_signal.set()
                 try:
@@ -194,6 +196,8 @@ def run(model, requests, p_gpu, d_gpu, port, *, decode_capacity=None):
                     continue
                 if result is None:
                     raise RuntimeError('pipeline exited before completing all requests')
+                if on_event is not None:
+                    on_event(result)
                 if result.get('event') == 'tokens':
                     tokens.append(result)
                 elif result.get('event') == 'decode-summary':
