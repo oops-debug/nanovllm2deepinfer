@@ -7,9 +7,11 @@ import os
 from pathlib import Path
 from random import Random
 from time import perf_counter
+from types import MethodType
 
 import torch
 import torch.distributed as dist
+import torch.nn.functional as F
 
 from nanovllm import LLM, SamplingParams
 from nanovllm.engine.expert_placement import place_experts, replica_slots
@@ -27,6 +29,23 @@ def run(engine, args):
     experts = layers[0][1].gate.out_features
     layouts = [list(range(experts)) for _ in layers]
     capacity = experts // world + args.extra_per_rank
+    if args.synthetic_hotspot:
+        if experts < 7 or layers[0][1].top_k != 6:
+            raise ValueError('synthetic hotspot currently requires at least 7 experts and top_k=6')
+        hot = torch.arange(6, device=device)
+        cold = torch.arange(1, 7, device=device)
+        for _, moe in layers:
+            def forced_route(self, x, hot=hot, cold=cold):
+                select_hot = torch.arange(x.size(0), device=x.device).remainder(4).eq(0)
+                indices = torch.where(select_hot[:, None], hot[None], cold[None])
+                scores = F.linear(x.float(), self.gate.weight.float()).softmax(-1)
+                weights = scores.gather(1, indices)
+                if self.normalize:
+                    weights = weights / weights.sum(-1, keepdim=True)
+                else:
+                    weights = weights * self.scaling
+                return weights, indices
+            moe.route = MethodType(forced_route, moe)
     rng = Random(5455 + rank)
     prompts = [[rng.randrange(1, 10000) for _ in range(16 + (i % 4) * 8)] for i in range(args.batch)]
     params = SamplingParams(temperature=0., max_tokens=args.steps + 1, ignore_eos=True)
@@ -118,6 +137,7 @@ def run(engine, args):
     signature_keys = ('prefill', 'requests', 'tokens', 'kv_pages')
     signature = lambda result: [tuple(step[key] for key in signature_keys) for step in result['steps']]
     report = dict(rank=rank, world=world, prompts=prompts, layers=[name for name, _ in layers],
+                  synthetic_hotspot=args.synthetic_hotspot,
                   baseline=baseline, online=online, matched_batches=signature(baseline) == signature(online),
                   matched_outputs=baseline['outputs'] == online['outputs'])
     args.output.mkdir(parents=True, exist_ok=True)
@@ -135,6 +155,8 @@ def main():
     parser.add_argument('--interval', type=int, default=4)
     parser.add_argument('--cycles', type=int, default=2)
     parser.add_argument('--extra-per-rank', type=int, default=1)
+    parser.add_argument('--synthetic-hotspot', action='store_true',
+                         help='route a fixed quarter of tokens through experts 0-5 and the rest through 1-6')
     args = parser.parse_args()
     if min(args.batch, args.interval, args.cycles, args.extra_per_rank) < 1 or args.steps <= args.interval * args.cycles:
         parser.error('positive batch, interval, cycles and replicas required, with decode steps after the final migration')
