@@ -20,11 +20,12 @@
     "doc/results/ch5-a100/5.6/prompt.json": "69c30e477578552956e713338237275bff9de8a6f010d25b84c3fa646f8fe788",
     "doc/results/ch5-a100/5.6/run-ch56-pd.sh": "397794202c0c3fc9fe87d776b85c98d8b460208e19776c47701ab91e49cdf262",
     "doc/results/ch5-a100/5.6/serial/serial.json": "e2e8de504b5e8d880fb2df49df067c9e6fac572f1bf9625af82fce27694a7636",
-    "doc/results/raw/5.6/README.md": "01254c7ac32302ae7d09ec4496a714f0d8b98edd81c024bb1bf0d8b9fdcc86cc",
-    "doc/results/raw/5.6/SHA256SUMS": "2a163c964692ded675d27609e27b923ad0a1d4e129d54e28153693ea17ee6637",
+    "doc/results/raw/5.6/README.md": "584176ca40bf03a72afc280d19d88c137ad6bd3ead2f845d584ab1495c9e7549",
+    "doc/results/raw/5.6/SHA256SUMS": "df3199a07926ccb6778bfcde2c9cbd60229b947aa9295e2ae93c1a1ad5db561a",
     "doc/results/raw/5.6/a100-5.6-followup.tar.gz": "f73148b67f63bc8db6c4a5923edcff5a12c6b2ef93b8dd45d9eed4825e990ea4",
     "doc/results/raw/5.6/a100-5.6-server-records.tar.gz": "9dc15acb67963b33e18671337ca827bbd69af5e0c2c3d268cb2d073d357c601c",
-    "doc/results/raw/5.6/a100-5.6-shape-20261210.tar.gz": "5d695c21a6358718558812687686107fc6c0077d408454e5c927492d43228998"
+    "doc/results/raw/5.6/a100-5.6-shape-20261210.tar.gz": "5d695c21a6358718558812687686107fc6c0077d408454e5c927492d43228998",
+    "doc/results/raw/5.6/a100-5.6-layer-window-overlap-20261210.tar.gz": "d7d1fe3e46b8e03b1954766b188d4c88ef8b294e93b48edcb02c46417f52710c"
   },
   "server_archives": {
     "doc/results/raw/5.6/a100-5.6-shape-20261210.tar.gz": {
@@ -93,6 +94,24 @@
         "results/runs.jsonl": "370412bfb207cd805beed8d9b440d3b4fc3ee5f6552c2561f738b994cf04b939",
         "results/summary.json": "af24b7a4a8c924e13ba5bd633c99c5b71d9821e09a6d990c8eb397f7fd652c54",
         "results/async-trace.json.gz": "3ffb0ce96f4d59dce97905665ad81db3d161f167e0a2d94ecb32f44fc07cfc13"
+      }
+    },
+    "doc/results/raw/5.6/a100-5.6-layer-window-overlap-20261210.tar.gz": {
+      "sha256": "d7d1fe3e46b8e03b1954766b188d4c88ef8b294e93b48edcb02c46417f52710c",
+      "host": "115.190.179.234",
+      "files": {
+        "pd_overlap_window.py": "ab60b2211297464ab0323409c932534fde7c3415a8f7a60b2789f3f02bb20110",
+        "run-accurate.sh": "5ce877a9cf578f77f6248b24be164171f12b5e7b1f82dc19fd8f6b801538e705",
+        "README-accurate.md": "250d10f6ff4b37ee8e0dfc8245070bd00bc80d594037c7a17e839c6f53096af8",
+        "results-large/layer0-overlap-trace.json": "0a733eaebba28cd612a1512bb5f898a37854da36b1727e038f65e3a38fbb114b",
+        "results-large/model-SHA256SUMS": "4151a2b2cfd6c774b109c00a065ddd9cdf20c598d3d5070c3f147ace0a842783",
+        "results-large/hardware.txt": "8040ed1c8a7ef8d2b0e2d1234ab399e18aaa66db89ca790e95500ec5c3980e68",
+        "results-large/topology.txt": "05aa7d7428245bda3848149b4ffbac270bf44dccd2ac5754211d628b68c54c1c",
+        "results-large/run.log": "10567dab633738b1895ae07c693924c9bcce19889fcac8c95d26aa3d95094d24",
+        "results-large/run.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "results-large/result.json": "b4c28a45562d9b35db30a9de2f9865ee1fa4252c9215509dc4caaec74e3f6112",
+        "results-large/summary.json": "39103b1468d5c58a3b4a763cf673d835d6bdb0d42b057344d723bcc17e7d56d1",
+        "results-large/SHA256SUMS": "afc31c63e9661fd97ba00b22b64d9125277a1d83aa998b111918ea67eb907f84"
       }
     }
   }
