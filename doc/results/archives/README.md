@@ -19,10 +19,14 @@ ZIP entries were extracted and checked against the staged source files by SHA-25
 
 ## 2026-12-11 A100 follow-up
 
-The local supplemental ZIP is `out/a100-chapter-followup-20261211.zip` (331,676 bytes; SHA-256 `206C3D1244C7722F76D0165975FA27C3617DC67E6D988CA90FDEC65296FD962A`). It is not tracked in Git. Entries were checked against the local downloads by SHA-256. The 6.2 remote bundle retains temporary KV tensors for replay; the local ZIP contains its traces, manifests, logs and probe, but not those tensors.
+The local supplemental ZIP is `out/a100-chapter-followup-20261211-v2.zip` (349,927 bytes; SHA-256 `F9522A5FFCDEB3D7C08A8FE0468C844AB6D4546D4581276F7AE014E22686BC65`). Entries were checked against the local downloads by SHA-256. The 6.2 remote bundle retains temporary KV tensors for replay; the local ZIP contains its traces, manifests, logs and probe, but not those tensors.
+
+The combined local package `out/chapters-1-6-experiment-records-20261211-v2.zip` (185,745,507 bytes; SHA-256 `DA91580B47B4B577D16772F9A3E6CC965F910D21F0AB6D7DE984F21DBA591C42`) contains the original chapter package and the supplemental chapter-organized follow-up ZIP. Both files are excluded from Git.
 
 | Directory | Records |
 |---|---|
 | `chapter-2/` | 2.12 source and environment diagnostics; no CUDA workload |
 | `chapter-5/` | 5.4 eight-card slow hotspot and 5.6 eight-card file read-ahead, with per-rank or per-worker reports |
 | `chapter-6/` | 6.2 controlled capture/replay and 6.3 two-replica routing traces |
+
+Archive checksum and size are verified after final packaging; use the local ZIP's SHA-256 manifest when copying it to another machine.
