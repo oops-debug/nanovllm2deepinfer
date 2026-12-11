@@ -16,3 +16,13 @@ The archives are not tracked on this branch. The local outer ZIP is `out/chapter
 | 6 | 41 | 883,297 | 480,423 | `97944DA20399EEEC066EBA67D4474CE1BF3E2AE556247D501613C59DF207F551` |
 
 ZIP entries were extracted and checked against the staged source files by SHA-256 before source result files were removed from this branch. Chapter 1 records come from `validation/1.1`; section bundles for Chapters 2–6 come from their corresponding local `validation/<section>` refs. Chapter 5 is split into three ZIPs so each file remains below GitHub's 100 MB per-file limit; together they contain the full chapter record set.
+
+## 2026-12-11 A100 follow-up
+
+The local supplemental ZIP is `out/a100-chapter-followup-20261211.zip` (331,676 bytes; SHA-256 `206C3D1244C7722F76D0165975FA27C3617DC67E6D988CA90FDEC65296FD962A`). It is not tracked in Git. Entries were checked against the local downloads by SHA-256. The 6.2 remote bundle retains temporary KV tensors for replay; the local ZIP contains its traces, manifests, logs and probe, but not those tensors.
+
+| Directory | Records |
+|---|---|
+| `chapter-2/` | 2.12 source and environment diagnostics; no CUDA workload |
+| `chapter-5/` | 5.4 eight-card slow hotspot and 5.6 eight-card file read-ahead, with per-rank or per-worker reports |
+| `chapter-6/` | 6.2 controlled capture/replay and 6.3 two-replica routing traces |
